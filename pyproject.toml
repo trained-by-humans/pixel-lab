@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mkdocs-pixel-lab"
-version = "0.2.3"
+version = "0.2.4"
 description = "A retro-inspired theme for documentation sites, currently available for MkDocs."
 readme = "README.md"
 requires-python = ">=3.10"
