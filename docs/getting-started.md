@@ -79,7 +79,33 @@ Before publishing, validate your site:
 mkdocs build --strict
 ```
 
-For hosting options, follow [MkDocs deployment documentation](https://www.mkdocs.org/user-guide/deploying-your-docs/).
+## Deploy to GitHub Pages
+
+Add `site_url` to `mkdocs.yml` and replace the example URL with your
+published address.
+
+```yaml hl_lines="2"
+site_name: My documentation
+site_url: https://trained-by-humans.github.io/pixel-lab/  # https://<account>.github.io/<repo>/
+theme:
+  name: pixel-lab
+```
+
+Run this command from your repository to build and push the site to the
+`gh-pages` branch.
+
+```bash
+mkdocs gh-deploy --strict
+```
+
+In **Settings → Pages**, choose **Deploy from a branch** and select
+`gh-pages` and `/ (root)`. Run the same command to publish updates.
+
+For automatic deployment, choose **GitHub Actions** as the Pages source and
+use [Pixel Lab's workflow](https://github.com/trained-by-humans/pixel-lab/blob/main/.github/workflows/deploy-docs.yml)
+as a reference.
+
+For other hosts, see [MkDocs deployment documentation](https://www.mkdocs.org/user-guide/deploying-your-docs/#other-providers).
 
 ## Next steps
 

@@ -79,4 +79,5 @@ environment setup, a new site, and enabling Markdown extensions.
 - [Theme setup](https://trained-by-humans.github.io/pixel-lab/setup/): colors, fonts, icons, branding, navigation, search, repository links, and analytics.
 - [Components](https://trained-by-humans.github.io/pixel-lab/components/): Markdown syntax, live examples, required extensions, and appearance settings.
 - [Reference](https://trained-by-humans.github.io/pixel-lab/reference/configuration/): configuration defaults, [bundled plugins](https://trained-by-humans.github.io/pixel-lab/reference/plugins/), [compatibility](https://trained-by-humans.github.io/pixel-lab/reference/compatibility/), and [troubleshooting](https://trained-by-humans.github.io/pixel-lab/reference/troubleshooting/).
+- [Deploy your site](https://trained-by-humans.github.io/pixel-lab/getting-started/#deploy-to-github-pages) with GitHub Pages.
 - [Upgrading](https://trained-by-humans.github.io/pixel-lab/reference/upgrading/): migration notes and checks for existing sites.
