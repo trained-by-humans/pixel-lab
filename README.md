@@ -21,6 +21,18 @@ Visit [Pixel Lab on GitHub Pages](https://trained-by-humans.github.io/pixel-lab/
 to see the theme in action. The documentation site uses Pixel Lab itself and
 includes examples of its components.
 
+<table>
+  <thead>
+    <tr><th scope="col">Desktop</th><th scope="col">Mobile</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><img src="https://raw.githubusercontent.com/trained-by-humans/pixel-lab/main/assets/pixel-lab-home-desktop.png" alt="Pixel Lab homepage on desktop" width="512" height="360"></td>
+      <td><img src="https://raw.githubusercontent.com/trained-by-humans/pixel-lab/main/assets/pixel-lab-home-mobile.png" alt="Pixel Lab homepage on mobile" width="156" height="360"></td>
+    </tr>
+  </tbody>
+</table>
+
 ## What’s new
 
 - **[Card grids](https://trained-by-humans.github.io/pixel-lab/components/cards/)** — Build responsive landing pages and section indexes with Markdown cards, images, code, and customizable spacing.
