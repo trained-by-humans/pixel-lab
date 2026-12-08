@@ -567,6 +567,23 @@ def test_desktop_experience(page, site_url: str, tmp_path: Path) -> None:
     expect(copy_button).to_have_text("COPIED")
 
 
+def test_search_updates_when_the_query_changes_without_keypresses(page, site_url: str) -> None:
+    page.goto(f"{site_url}/?q=nested")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    expect(query).to_have_value("nested")
+    expect(results.get_by_role("link", name="Nested page", exact=True)).to_be_visible()
+
+    # fill() fires input without key events, like a paste from the context menu.
+    query.fill("pipeline")
+    expect(results.get_by_role("link", name="Pipeline diagram", exact=True)).to_be_visible()
+    expect(results.get_by_role("link", name="Nested page", exact=True)).to_have_count(0)
+
+    query.clear()
+    expect(results).to_be_empty()
+
+
 @pytest.mark.parametrize("width", [1440, 390])
 def test_inline_code_optical_alignment(page, site_url: str, width: int) -> None:
     page.set_viewport_size({"width": width, "height": 900})

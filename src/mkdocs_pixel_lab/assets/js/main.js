@@ -77,6 +77,42 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   if (searchShell && searchToggle && searchInput) {
+    const searchResults = document.querySelector("#mkdocs-search-results");
+    const { doSearch, initSearch, displayResults } = window;
+    if (searchResults && typeof doSearch === "function" && typeof initSearch === "function"
+        && typeof displayResults === "function") {
+      // MkDocs 1.6 binds keyup when the index is ready, which can happen before or after this runs.
+      let searchReady = typeof window.min_search_length === "number";
+      let searchEdited = false;
+      let searchTimer;
+      const scheduleSearch = () => {
+        window.clearTimeout(searchTimer);
+        if (!searchInput.value) {
+          searchResults.replaceChildren();
+        } else if (searchReady) {
+          searchTimer = window.setTimeout(doSearch, 120);
+        }
+      };
+      searchInput.removeEventListener("keyup", doSearch);
+      searchInput.addEventListener("input", () => {
+        searchEdited = true;
+        scheduleSearch();
+      });
+      window.initSearch = () => {
+        searchReady = true;
+        if (searchEdited) {
+          scheduleSearch();
+        } else {
+          initSearch(); // Preserve the built-in ?q= behavior.
+          searchInput.removeEventListener("keyup", doSearch);
+        }
+      };
+      window.displayResults = (results) => {
+        // A worker response can arrive after the query has been cleared.
+        if (searchInput.value) displayResults(results);
+      };
+    }
+
     let searchHovered = false;
     searchToggle.addEventListener("click", (event) => {
       const open = !searchShell.classList.contains("is-open");
