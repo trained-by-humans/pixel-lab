@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/trained-by-humans/pixel-lab"
+Homepage = "https://trained-by-humans.github.io/pixel-lab/"
 Documentation = "https://github.com/trained-by-humans/pixel-lab#readme"
 Repository = "https://github.com/trained-by-humans/pixel-lab"
 Issues = "https://github.com/trained-by-humans/pixel-lab/issues"
