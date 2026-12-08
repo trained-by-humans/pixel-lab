@@ -23,8 +23,8 @@ includes examples of its components.
 
 ## What’s new
 
-- **[Card grids](docs/components/cards.md)** — Build responsive landing pages and section indexes with Markdown cards, images, code, and customizable spacing.
-- **[Collapsible layout modes](docs/components/details.md#layout-modes)** — Display code and tables flush with the container, or use padded layouts for prose and mixed content.
+- **[Card grids](https://trained-by-humans.github.io/pixel-lab/components/cards/)** — Build responsive landing pages and section indexes with Markdown cards, images, code, and customizable spacing.
+- **[Collapsible layout modes](https://trained-by-humans.github.io/pixel-lab/components/details/#layout-modes)** — Display code and tables flush with the container, or use padded layouts for prose and mixed content.
 
 ## Features
 
@@ -59,12 +59,12 @@ mkdocs serve
 Requires Python 3.10 or newer. Installing `mkdocs-pixel-lab` also installs MkDocs,
 Pymdown Extensions, and Pygments.
 
-Starting a new project? Follow [Get started](docs/getting-started.md) for
+Starting a new project? Follow [Get started](https://trained-by-humans.github.io/pixel-lab/getting-started/) for
 environment setup, a new site, and enabling Markdown extensions.
 
 ## Documentation
 
-- [Theme setup](docs/setup/index.md): colors, fonts, icons, branding, navigation, search, repository links, and analytics.
-- [Components](docs/components/index.md): Markdown syntax, live examples, required extensions, and appearance settings.
-- [Reference](docs/reference/configuration.md): configuration defaults, [bundled plugins](docs/reference/plugins.md), [compatibility](docs/reference/compatibility.md), and [troubleshooting](docs/reference/troubleshooting.md).
-- [Upgrading](docs/reference/upgrading.md): migration notes and checks for existing sites.
+- [Theme setup](https://trained-by-humans.github.io/pixel-lab/setup/): colors, fonts, icons, branding, navigation, search, repository links, and analytics.
+- [Components](https://trained-by-humans.github.io/pixel-lab/components/): Markdown syntax, live examples, required extensions, and appearance settings.
+- [Reference](https://trained-by-humans.github.io/pixel-lab/reference/configuration/): configuration defaults, [bundled plugins](https://trained-by-humans.github.io/pixel-lab/reference/plugins/), [compatibility](https://trained-by-humans.github.io/pixel-lab/reference/compatibility/), and [troubleshooting](https://trained-by-humans.github.io/pixel-lab/reference/troubleshooting/).
+- [Upgrading](https://trained-by-humans.github.io/pixel-lab/reference/upgrading/): migration notes and checks for existing sites.

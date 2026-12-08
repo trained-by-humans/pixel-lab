@@ -116,15 +116,29 @@ def test_public_documentation_builds_all_pages(documentation_dir: Path) -> None:
     assert not (documentation_dir / "theme-coverage-results.json").exists()
 
 
-def test_readme_links_to_manual_and_keeps_a_minimal_theme_example() -> None:
+def test_readme_links_to_manual_and_keeps_a_minimal_theme_example(documentation_dir: Path) -> None:
     content = (ROOT / "README.md").read_text()
-    guides = set(re.findall(r"\]\((docs/[^)#]+)(?:#[^)]*)?\)", content))
-    assert {
-        "docs/getting-started.md", "docs/setup/index.md",
-        "docs/components/index.md", "docs/reference/configuration.md",
-    } <= guides
+    readme = PageLinks()
+    readme.feed(Markdown().convert(content))
+    site_url = load_config(config_file=str(ROOT / "mkdocs.yml")).site_url
+    guides = {
+        urlsplit(href.removeprefix(site_url))
+        for href in readme.links
+        if href.startswith(site_url)
+    }
+    assert not any(href.startswith(("docs/", "./docs/")) for href in readme.links)
+    assert {"getting-started/", "setup/", "components/", "reference/configuration/"} <= {
+        guide.path for guide in guides
+    }
     for guide in guides:
-        assert (ROOT / guide).is_file(), guide
+        target = documentation_dir / unquote(guide.path)
+        if target.is_dir():
+            target /= "index.html"
+        assert target.is_file(), guide
+        if guide.fragment:
+            page = PageLinks()
+            page.feed(target.read_text())
+            assert unquote(guide.fragment) in page.ids, guide
     examples = YAML_EXAMPLE.findall(content)
     assert len(examples) == 1
     assert yaml.safe_load(examples[0]) == {"theme": {"name": "pixel-lab"}}
