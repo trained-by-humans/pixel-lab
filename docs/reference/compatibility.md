@@ -30,7 +30,7 @@ Current boundaries include:
 - [Navigation](../setup/navigation.md#responsive-behavior) renders up to three levels.
 - [Content tabs](../components/tabs.md#limits) support selection styles for up to eight tabs in a group.
 - One configured [palette](../setup/colors.md); no runtime light/dark switch.
-- No separate visible page-contents sidebar or previous/next controls.
+- No separate visible page-contents sidebar.
 - No built-in localization system or dedicated generated 404 template.
 - [View source](../setup/page-actions.md#page-source-and-editing) infers file-view URLs for standard `github.com` URLs only;
   edit actions use MkDocs' resolved URLs for other providers too.

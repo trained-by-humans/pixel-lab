@@ -11,6 +11,7 @@ exclude_docs: |
 
 theme:
   name: pixel-lab
+  show_page_navigation: true
 
 nav:
   - Home: index.md

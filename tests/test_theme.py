@@ -121,7 +121,125 @@ def icon_only_repo_site_url(icon_only_repo_site_dir):
     yield from serve_site(icon_only_repo_site_dir)
 
 
+@pytest.mark.parametrize("label, expected", [
+    (None, "Setup & use <b>"),
+    ("Setup &amp; use <b>", "Setup &amp; use <b>"),
+])
+def test_footer_title_escaping(tmp_path, label, expected):
+    from html import unescape
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.md").write_text("# Home")
+    (docs / "setup.md").write_text("# Setup & use &lt;b&gt;")
+    target = {"Setup & use <b>": ["setup.md"]} if label is None else {label: "setup.md"}
+    site = tmp_path / "site"
+    config = load_config(config_file=str(FIXTURE / "mkdocs.yml"), strict=True,
+                         nav=["index.md", target], docs_dir=str(docs), site_dir=str(site))
+    config.theme["show_page_navigation"] = True
+    build(config)
+    html = (site / "index.html").read_text(encoding="utf-8")
+    title = html.split('class="page-navigation"', 1)[1].split("</span>", 1)[1].split("</a>", 1)[0]
+    assert "<b>" not in title
+    assert unescape(title.strip()) == expected
+
+
+def build_footer_site(root, *, enabled=True, single=False):
+    """Build a nested reading order under /manual/ with independent footer controls."""
+    docs = root / "docs"
+    docs.mkdir()
+    (docs / "index.md").write_text("# Welcome")
+    nav = [{"Home": "index.md"}]
+    if not single:
+        (docs / "guide").mkdir()
+        (docs / "guide/start.md").write_text("# First steps")
+        (docs / "guide/options.md").write_text(
+            "---\nshow_page_navigation: false\n---\n# Options"
+        )
+        (docs / "end.md").write_text("# Finish")
+        nav.extend([
+            {"Guide": [
+                {"Setup & use": "guide/start.md"},
+                {"Details": [{"Configuration for advanced installations": "guide/options.md"}]},
+            ]},
+            {"Finish": "end.md"},
+        ])
+
+    config = load_config(
+        config_file=str(FIXTURE / "mkdocs.yml"), strict=True, nav=nav,
+        docs_dir=str(docs), site_dir=str(root / "site/manual"),
+        site_url="https://example.invalid/manual/",
+    )
+    config.theme["show_page_navigation"] = enabled
+    config.extra["site_navigation"] = {
+        "catalog": {"title": "All projects", "url": "https://example.org/"}
+    }
+    config.extra["analytics"] = {
+        "provider": "google", "measurement_id": "G-TEST", "privacy_policy": "privacy/",
+    }
+    build(config)
+
+
+@pytest.fixture()
+def footer_site_url(tmp_path):
+    build_footer_site(tmp_path)
+    yield from serve_site(tmp_path / "site")
+
+
+@pytest.mark.parametrize("width", [1440, 320])
+def test_footer_page_navigation_without_javascript(browser, footer_site_url, width):
+    page = browser.new_page(java_script_enabled=False, viewport={"width": width, "height": 900})
+    try:
+        base = footer_site_url + "/manual/"
+        page.goto(base)
+        nav = page.get_by_role("navigation", name="Page navigation")
+        expect(nav.get_by_role("link")).to_have_count(1)
+        nav.get_by_role("link", name="Next Guide / Setup & use").click()
+        expect(page).to_have_url(base + "guide/start/")
+
+        previous = nav.get_by_role("link", name="Previous Home")
+        following = nav.get_by_role("link", name="Next Configuration for advanced installations")
+        expect(previous).to_have_attribute("rel", "prev")
+        expect(following).to_have_attribute("rel", "next")
+        expect(page.locator(".package-footer")).to_contain_text("All projects")
+        expect(page.locator(".footer-credit")).to_contain_text("BUILT WITH")
+        expect(page.locator(".footer .privacy-policy")).to_be_visible()
+        expect(page.locator(".footer .analytics-settings")).to_have_count(1)
+        assert nav.evaluate("el => el.scrollWidth <= el.clientWidth")
+        if width == 320:
+            assert previous.bounding_box()["y"] < following.bounding_box()["y"]
+        else:
+            assert previous.bounding_box()["y"] == following.bounding_box()["y"]
+        previous.focus()
+        page.keyboard.press("Tab")
+        expect(following).to_be_focused()
+        expect(following).to_have_css("outline-style", "solid")
+        page.keyboard.press("Enter")
+        expect(page).to_have_url(base + "guide/options/")
+        expect(nav).to_have_count(0)
+        expect(page.locator(".package-footer")).to_be_visible()
+
+        page.goto(base + "end/")
+        expect(nav.get_by_role("link")).to_have_count(1)
+        nav.get_by_role("link", name="Previous Guide / Configuration for advanced installations").click()
+        expect(page).to_have_url(base + "guide/options/")
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize(("enabled", "single"), [(False, False), (True, True)])
+def test_footer_without_page_links(tmp_path, enabled, single):
+    build_footer_site(tmp_path, enabled=enabled, single=single)
+    html = (tmp_path / "site/manual/index.html").read_text(encoding="utf-8")
+    assert 'class="page-navigation"' not in html
+    assert 'class="package-footer"' in html
+    assert 'class="footer-credit"' in html
+    assert 'class="privacy-policy"' in html
+    assert 'id="analytics-settings"' in html
+
+
 def test_strict_fixture_build(site_dir: Path) -> None:
+    assert 'class="page-navigation"' not in (site_dir / "index.html").read_text(encoding="utf-8")
     assert (site_dir / "index.html").is_file()
     assert (site_dir / "assets" / "css" / "style.css").is_file()
     icon = (site_dir / "assets/icons/page-source.svg").read_text()

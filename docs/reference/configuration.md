@@ -48,6 +48,7 @@ theme:
   name: pixel-lab
   favicon: assets/favicon.png
   footer_text: ""
+  show_page_navigation: false
   show_repo: true
   show_repo_name: true
   show_source: true
