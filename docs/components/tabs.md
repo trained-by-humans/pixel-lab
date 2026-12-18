@@ -48,6 +48,8 @@ For the highlighted examples below, also enable [Code blocks](code-blocks.md#ena
 
 Indent each panel's content four spaces. The first tab starts selected.
 Tab selection uses CSS and remains usable without JavaScript.
+Groups have no fixed tab limit. Labels wrap on narrow screens. If they become
+hard to scan, split the examples into separate sections.
 
 ## Layout modes
 
@@ -155,9 +157,3 @@ The variables above control the selection and hover colors.
 | `.tabbed-labels` | `background`, `border-bottom` | The strip behind the labels and its divider above the panel |
 | `.tabbed-labels > label` | `font-family`, `font-size`, `font-weight`, `text-transform`, `padding`, `border-right` | Label typography, spacing, and dividers |
 | `.tabbed-content > .tabbed-block` | `padding` | The content inset in padded panels; see [Layout modes](#layout-modes) for flush panels |
-
-## Limits
-
-Keep groups to eight tabs or fewer; the current selection styles support the
-first eight panels. Prefer separate sections when labels become hard to scan
-on a small screen.

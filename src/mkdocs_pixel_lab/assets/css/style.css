@@ -626,33 +626,6 @@ details > .table-shell > .table-scroll > table { min-width: 100%; }
 }
 .tabbed-labels > label:hover { background: var(--tab-hover); cursor: pointer; }
 .tabbed-content > .tabbed-block { display: none; }
-.tabbed-set > input:nth-child(1):checked ~ .tabbed-labels > label:nth-child(1),
-.tabbed-set > input:nth-child(2):checked ~ .tabbed-labels > label:nth-child(2),
-.tabbed-set > input:nth-child(3):checked ~ .tabbed-labels > label:nth-child(3),
-.tabbed-set > input:nth-child(4):checked ~ .tabbed-labels > label:nth-child(4),
-.tabbed-set > input:nth-child(5):checked ~ .tabbed-labels > label:nth-child(5),
-.tabbed-set > input:nth-child(6):checked ~ .tabbed-labels > label:nth-child(6),
-.tabbed-set > input:nth-child(7):checked ~ .tabbed-labels > label:nth-child(7),
-.tabbed-set > input:nth-child(8):checked ~ .tabbed-labels > label:nth-child(8) {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.tabbed-set > input:nth-child(1):checked ~ .tabbed-labels > label:nth-child(1)::before,
-.tabbed-set > input:nth-child(2):checked ~ .tabbed-labels > label:nth-child(2)::before,
-.tabbed-set > input:nth-child(3):checked ~ .tabbed-labels > label:nth-child(3)::before,
-.tabbed-set > input:nth-child(4):checked ~ .tabbed-labels > label:nth-child(4)::before,
-.tabbed-set > input:nth-child(5):checked ~ .tabbed-labels > label:nth-child(5)::before,
-.tabbed-set > input:nth-child(6):checked ~ .tabbed-labels > label:nth-child(6)::before,
-.tabbed-set > input:nth-child(7):checked ~ .tabbed-labels > label:nth-child(7)::before,
-.tabbed-set > input:nth-child(8):checked ~ .tabbed-labels > label:nth-child(8)::before { content: "▶ "; }
-.tabbed-set > input:nth-child(1):checked ~ .tabbed-content > .tabbed-block:nth-child(1),
-.tabbed-set > input:nth-child(2):checked ~ .tabbed-content > .tabbed-block:nth-child(2),
-.tabbed-set > input:nth-child(3):checked ~ .tabbed-content > .tabbed-block:nth-child(3),
-.tabbed-set > input:nth-child(4):checked ~ .tabbed-content > .tabbed-block:nth-child(4),
-.tabbed-set > input:nth-child(5):checked ~ .tabbed-content > .tabbed-block:nth-child(5),
-.tabbed-set > input:nth-child(6):checked ~ .tabbed-content > .tabbed-block:nth-child(6),
-.tabbed-set > input:nth-child(7):checked ~ .tabbed-content > .tabbed-block:nth-child(7),
-.tabbed-set > input:nth-child(8):checked ~ .tabbed-content > .tabbed-block:nth-child(8) { display: block; }
 .tabbed-content { padding: 0; }
 .tabbed-content > .tabbed-block { padding: 0 20px; }
 /* Flush panels share the tab container's frame; their content keeps its padding. */

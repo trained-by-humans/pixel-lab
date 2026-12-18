@@ -656,6 +656,91 @@ def test_tab_content_overrides_and_nesting(page, site_url: str) -> None:
     expect(inner).to_have_css("padding-left", "0px")
 
 
+@pytest.mark.parametrize("width", [1440, 390])
+@pytest.mark.parametrize("javascript", [True, False])
+def test_large_tab_groups(browser, site_url: str, width: int, javascript: bool) -> None:
+    page = browser.new_page(
+        java_script_enabled=javascript, viewport={"width": width, "height": 900}
+    )
+
+    def check_selection(group, number):
+        labels = group.locator(":scope > .tabbed-labels > label")
+        panels = group.locator(":scope > .tabbed-content > .tabbed-block")
+        expect(group.locator(":scope > input").nth(number - 1)).to_be_checked()
+        assert panels.nth(number - 1).is_visible()
+        expect(group.locator(":scope > .tabbed-content > .tabbed-block:visible")).to_have_count(1)
+        active = labels.evaluate_all(
+            """labels => labels.map(label =>
+                getComputedStyle(label, '::before').content.includes('▶'))"""
+        )
+        assert [i for i, selected in enumerate(active, 1) if selected] == [number]
+
+    try:
+        page.goto(f"{site_url}/guide/tabs/")
+        outer = page.locator("#many-tabs > .tabbed-set")
+        inner = outer.locator(".tabbed-set")
+        for group in (outer, inner):
+            check_selection(group, 1)
+            group.locator(":scope > .tabbed-labels > label").nth(8).click()
+            check_selection(group, 9)
+            group.locator(":scope > input").nth(8).press("ArrowRight")
+            check_selection(group, 10)
+
+        check_selection(outer, 10)
+        outer.locator(":scope > .tabbed-labels > label").first.click()
+        check_selection(outer, 1)
+        outer.locator(":scope > .tabbed-labels > label").last.click()
+        check_selection(inner, 10)
+        check_selection(page.locator("#automatic-tabs > .tabbed-set"), 1)
+    finally:
+        page.close()
+
+
+@pytest.mark.parametrize("quote", ["'", '"'])
+def test_quoted_tab_groups(browser, tmp_path, quote):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.md").write_text(f"""
+<div class="tabbed-set tabbed-alternate" data-tabs={quote}1:2{quote}>
+<input checked type="radio" name="tabs" id="one">
+<input type="radio" name="tabs" id="two">
+<div class="tabbed-labels"><label for="one">One</label><label for="two">Two</label></div>
+<div class="tabbed-content">
+<div class="tabbed-block">First</div>
+<div class="tabbed-block">Second</div>
+</div>
+</div>
+""")
+    site = tmp_path / "site"
+    build(load_config(config_file=str(FIXTURE / "mkdocs.yml"), strict=True,
+                      nav=["index.md"], docs_dir=str(docs), site_dir=str(site)))
+    page = browser.new_page(java_script_enabled=False)
+    try:
+        page.goto((site / "index.html").as_uri())
+        panels = page.locator(".tabbed-block:visible")
+        assert panels.all_text_contents() == ["First"]
+        page.get_by_text("Two", exact=True).click()
+        expect(panels).to_have_text(["Second"])
+    finally:
+        page.close()
+
+
+def test_ignore_unrelated_and_invalid_tab_counts(tmp_path):
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "index.md").write_text("""
+<div data-tabs="widget:1e309">Unrelated widget</div>
+<div data-tabs="1:1"><input type="text"></div>
+<div class="tabbed-set tabbed-alternate" data-tabs="2:1e309"></div>
+""")
+    site = tmp_path / "site"
+    build(load_config(config_file=str(FIXTURE / "mkdocs.yml"), strict=True,
+                      nav=["index.md"], docs_dir=str(docs), site_dir=str(site)))
+    html = (site / "index.html").read_text(encoding="utf-8")
+    assert 'data-tabs="widget:1e309"' in html
+    assert 'id="pixel-lab-tabs"' not in html
+
+
 def test_tabs_keep_padded_fallback_without_javascript(browser, site_url: str) -> None:
     context = browser.new_context(java_script_enabled=False)
     try:

@@ -70,6 +70,36 @@
       }
     </style>
     <style id="pixel-lab-icons">{{ icon_styles() }}</style>
+    {# Pymdown stores "group:count" in data-tabs. All groups can share
+       the rules for the largest group, including groups inside panels. #}
+    {% set tabs = namespace(max_count=0) %}
+    {% if page and page.content %}
+      {% for group in page.content.split('<div ')[1:] %}
+        {% set tag = ' ' ~ group.partition('>')[0].replace("'", '"') %}
+        {% set classes = tag.partition(' class="')[2].partition('"')[0].split() %}
+        {% if 'tabbed-set' in classes and 'tabbed-alternate' in classes %}
+          {% set number, _, count = tag.partition(' data-tabs="')[2].partition('"')[0].partition(':') %}
+          {% set inputs = group.count('<input ') %}
+          {% if number.isdecimal() and count.isdecimal() and count | length <= inputs | string | length %}
+            {% if tabs.max_count < count | int <= inputs %}
+              {% set tabs.max_count = count | int %}
+            {% endif %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+    {% if tabs.max_count %}
+      <style id="pixel-lab-tabs">
+        {% for i in range(1, tabs.max_count + 1) %}
+          .tabbed-set > input:nth-child({{ i }}):checked ~ .tabbed-labels > label:nth-child({{ i }}) {
+            background: var(--accent);
+            color: var(--accent-foreground);
+          }
+          .tabbed-set > input:nth-child({{ i }}):checked ~ .tabbed-labels > label:nth-child({{ i }})::before { content: "▶ "; }
+          .tabbed-set > input:nth-child({{ i }}):checked ~ .tabbed-content > .tabbed-block:nth-child({{ i }}) { display: block; }
+        {% endfor %}
+      </style>
+    {% endif %}
     {% for style in config.extra_css %}
       <link rel="stylesheet" href="{{ style | url }}">
     {% endfor %}
