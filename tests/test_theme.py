@@ -336,6 +336,126 @@ def test_page_edit_link_works_without_javascript(browser, edit_site_url: str, wi
         context.close()
 
 
+@pytest.fixture(scope="session", params=[False, True], ids=["native", "custom"])
+def extension_site(request, site_dir, tmp_path_factory):
+    if request.param:
+        return site_dir, True
+    destination = tmp_path_factory.mktemp("native-tasks")
+    config = load_config(
+        config_file=str(FIXTURE / "mkdocs.yml"), site_dir=str(destination), strict=True,
+    )
+    config.mdx_configs["pymdownx.tasklist"]["custom_checkbox"] = False
+    build(config)
+    return destination, False
+
+
+@pytest.mark.parametrize("width", [1440, 320])
+@pytest.mark.parametrize("javascript", [True, False])
+def test_markdown_extensions(browser, extension_site, width, javascript):
+    directory, custom = extension_site
+    page = browser.new_page(java_script_enabled=javascript, viewport={"width": width, "height": 650})
+    try:
+        page.goto((directory / "guide/extensions/index.html").as_uri())
+        page.evaluate("document.documentElement.style.scrollBehavior = 'auto'")
+        tasks = page.locator(".task-list")
+        expect(tasks.locator(".task-list-control")).to_have_count(4 if custom else 0)
+        boxes = page.get_by_role("checkbox")
+        expect(boxes).to_have_count(4)
+        for index, checked in enumerate([True, False, True, False]):
+            box = boxes.nth(index)
+            expect(box).to_be_visible()
+            expect(box).to_be_disabled()
+            assert box.is_checked() == checked
+        expect(page.locator(".task-list .task-list input")).to_have_count(2)
+        expect(page.locator(".admonition dt")).to_have_text("Origin")
+        expect(page.locator(".admonition dd")).to_contain_text("coordinates")
+
+        code = page.locator(".admonition code.highlight").first
+        expect(code).to_have_css("font-family", re.compile(r'^"?IBM Plex Mono"?, monospace$'))
+        for element, prop, variable in (
+            (code, "background-color", "--code"), (code, "color", "--code-text"),
+            (code.locator(".k"), "color", "--code-keyword"),
+            (code.locator(".s2"), "color", "--code-string"),
+        ):
+            assert element.evaluate("""(el, [prop, variable]) => {
+                const swatch = document.createElement("span");
+                swatch.style.color = "var(" + variable + ")";
+                el.append(swatch);
+                const matches = getComputedStyle(el).getPropertyValue(prop) === getComputedStyle(swatch).color;
+                swatch.remove();
+                return matches;
+            }""", [prop, variable])
+        expect(page.locator("span.arithmatex").last).to_have_text(r"\(s^2\)")
+        display = page.locator("div.arithmatex")
+        expect(display).to_contain_text(r"\times")
+        expect(display).to_have_css("overflow-x", "auto")
+        # Exercise a wide renderer output without fetching a math runtime in CI.
+        display.evaluate("""el => {
+            const formula = document.createElement("span");
+            formula.style.cssText = "display: block; width: 1200px";
+            el.append(formula);
+        }""")
+        assert display.evaluate("el => el.scrollWidth > el.clientWidth")
+        for selector in ("html", ".main", ".admonition"):
+            assert page.locator(selector).evaluate("el => el.scrollWidth <= el.clientWidth")
+
+        refs = page.locator(".footnote-ref")
+        returns = page.locator(".footnote-backref")
+        expect(refs).to_have_count(2)
+        expect(returns).to_have_count(2)
+        for link, fragment in ((refs.last, "fn:grid"), (returns.last, "fnref2:grid")):
+            link.focus()
+            page.keyboard.press("Enter")
+            target = page.locator(f'[id="{fragment}"]')
+            expect(target).to_be_in_viewport()
+            assert target.evaluate("""el =>
+                el.getBoundingClientRect().top >= document.querySelector(".tabs").getBoundingClientRect().bottom
+            """)
+            assert page.url.endswith("#" + fragment)
+    finally:
+        page.close()
+
+
+def test_equation_keyboard_access(page, site_url):
+    page.goto(f"{site_url}/guide/extensions/")
+    display = page.locator("div.arithmatex")
+    display.evaluate("""el => {
+        el.innerHTML = '<span style="display:block;width:2000px;height:20px">Equation</span>';
+        el.before(document.createElement("button"));
+    }""")
+    assert display.evaluate("el => el.scrollWidth > el.clientWidth")
+    expect(display).to_have_attribute("tabindex", "0")
+    expect(display).to_have_role("region")
+    expect(display).to_have_accessible_name("Scrollable equation")
+    display.evaluate("el => el.previousElementSibling.focus()")
+    page.keyboard.press("Tab")
+    expect(display).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    page.wait_for_function("document.querySelector('div.arithmatex').scrollLeft > 0")
+    display.evaluate("el => el.firstChild.style.width = '10px'")
+    expect(display).not_to_have_attribute("tabindex", "0")
+    expect(display).not_to_have_attribute("role", "region")
+
+
+def test_footnote_history_and_scroll(page, site_url):
+    page.set_viewport_size({"width": 390, "height": 480})
+    page.goto(f"{site_url}/guide/extensions/")
+    page.evaluate("document.documentElement.style.scrollBehavior = 'auto'")
+    for index, ref in enumerate(("fnref:grid", "fnref2:grid")):
+        page.locator(".footnote-ref").nth(index).click()
+        expect(page).to_have_url(re.compile("#fn:grid$"))
+        page.locator(".footnote-backref").nth(index).click()
+        expect(page).to_have_url(re.compile(f"#{ref}$"))
+        page.go_back()
+        expect(page).to_have_url(re.compile("#fn:grid$"))
+        page.go_forward()
+        expect(page).to_have_url(re.compile(f"#{ref}$"))
+        expect(page.locator(f'[id="{ref}"]')).to_be_in_viewport()
+        page.mouse.move(195, 300)
+        page.mouse.wheel(0, 2000)
+        expect(page).to_have_url(re.compile("#formulas$"))
+
+
 def test_code_highlighting_is_bundled_and_rendered(site_dir: Path) -> None:
     from importlib.metadata import requires
     from packaging.requirements import Requirement

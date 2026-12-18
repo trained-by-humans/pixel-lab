@@ -729,6 +729,17 @@ def test_icon_parameters_are_grouped_by_location(documentation_dir: Path) -> Non
     assert 'id="toolbar-icons"' in rendered and 'id="page-icons"' in rendered
 
 
+def test_math_recipe_emits_inline_and_display_tex() -> None:
+    guide = guide_section(DOCS / "components/text.md", "Math")
+    source = guide.split("```markdown\n", 1)[1].split("```", 1)[0]
+    recipe = yaml.safe_load(YAML_EXAMPLE.search(guide)[1])
+    options, = recipe["markdown_extensions"]
+    html = Markdown(extensions=list(options), extension_configs=options).convert(source)
+    assert r'<span class="arithmatex">\(s^2\)</span>' in html
+    assert r'<div class="arithmatex">\[' in html
+    assert r"A = s \times s" in html
+
+
 def test_component_examples_render(documentation_dir: Path) -> None:
     tabs = (documentation_dir / "components/tabs/index.html").read_text()
     assert 'id="basic-tabs"' in tabs and 'class="tabbed-set tabbed-alternate"' in tabs

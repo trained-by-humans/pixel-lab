@@ -56,6 +56,10 @@ extra_css:
   - stylesheets/customization.css
 
 markdown_extensions:
+  - footnotes
+  - def_list
+  - pymdownx.tasklist
+  - pymdownx.inlinehilite
   - admonition
   - mkdocs_pixel_lab.github_alerts
   - pymdownx.details

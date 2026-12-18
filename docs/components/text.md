@@ -54,6 +54,114 @@ identifiers. Link to a [related page](tabs.md) with descriptive text.
 3. Preview the site.
 ```
 
+## Optional extensions
+
+Add the entries you need to `markdown_extensions` in `mkdocs.yml`.
+MkDocs installs Python-Markdown, which provides `footnotes` and `def_list`.
+Pixel Lab installs Pymdown Extensions, which provides `pymdownx.tasklist`.
+All three work without JavaScript.
+
+```yaml
+markdown_extensions:
+  - footnotes
+  - def_list
+  - pymdownx.tasklist
+```
+
+### Footnotes
+
+A reference jumps to its note.[^sample] Use the return arrow to jump back.
+
+[^sample]: The note appears at the end of the page.
+
+```markdown
+A reference jumps to its note.[^sample]
+
+[^sample]: The note appears at the end of the page.
+```
+
+### Definition lists
+
+Palette
+:   The colors available to a drawing.
+
+```markdown
+Palette
+:   The colors available to a drawing.
+```
+
+### Task lists
+
+- [x] Choose a palette
+- [ ] Test the contrast
+
+```markdown
+- [x] Choose a palette
+- [ ] Test the contrast
+```
+
+Checkboxes show the state recorded in Markdown. They are disabled by default
+and skipped when tabbing. To generate a label and indicator around each input,
+replace the plain task list entry with this form. Both forms keep the checkbox.
+
+```yaml hl_lines="3"
+markdown_extensions:
+  - pymdownx.tasklist:
+      custom_checkbox: true
+```
+
+## Math
+
+For inline and display math, enable `pymdownx.arithmatex` from Pymdown
+Extensions. Generic mode preserves TeX inside `.arithmatex` elements.
+Without a renderer or with JavaScript disabled, readers see the TeX source.
+
+```markdown
+The area of a square with side $s$ is $s^2$.
+
+$$
+A = s \times s
+$$
+```
+
+### Self-host KaTeX
+
+KaTeX is optional. Pixel Lab does not bundle or fetch it. For example, run
+`npm install --save-exact katex@0.16.47` in your project. This contacts your
+configured npm registry during setup. Copy the following files from
+`node_modules/katex/dist/` into `docs/vendor/katex/`:
+
+- `katex.min.css` and `katex.min.js`
+- `contrib/auto-render.min.js` as `auto-render.min.js`
+- The entire `fonts/` directory alongside the stylesheet
+
+Keep the KaTeX license with the distribution. Create `docs/math.js` to render
+only the wrappers emitted by Arithmatex:
+
+```javascript
+document.querySelectorAll(".arithmatex").forEach((node) => {
+  renderMathInElement(node);
+});
+```
+
+Add `vendor/katex/katex.min.css` to the `extra_css` list in `mkdocs.yml`
+as described in [Load custom CSS](customization.md#load-custom-css).
+Merge these settings into the same file, keeping the scripts in this order:
+
+```yaml
+markdown_extensions:
+  - pymdownx.arithmatex:
+      generic: true
+extra_javascript:
+  - vendor/katex/katex.min.js
+  - vendor/katex/auto-render.min.js
+  - math.js
+```
+
+MkDocs serves the scripts, stylesheet, and fonts from your site. This recipe
+makes no third-party browser requests. Using CDN URLs instead sends requests
+to that provider, including font requests relative to its stylesheet.
+
 ## Quotations
 
 > Documentation is part of the product.

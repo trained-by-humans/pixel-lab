@@ -17,9 +17,17 @@ nav:
       - Details layouts: guide/details.md
       - Code highlighting: guide/code.md
       - Component alignment: guide/alignment.md
+      - Markdown extensions: guide/extensions.md
 plugins:
   - search
 markdown_extensions:
+  - footnotes
+  - def_list
+  - pymdownx.tasklist:
+      custom_checkbox: true
+  - pymdownx.inlinehilite
+  - pymdownx.arithmatex:
+      generic: true
   - mkdocs_pixel_lab.github_alerts
   - admonition
   - pymdownx.details
