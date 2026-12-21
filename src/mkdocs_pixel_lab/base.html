@@ -70,21 +70,14 @@
       }
     </style>
     <style id="pixel-lab-icons">{{ icon_styles() }}</style>
-    {# Pymdown stores "group:count" in data-tabs. All groups can share
-       the rules for the largest group, including groups inside panels. #}
+    {# Pymdown's alternate layout has one label per panel. Count each label
+       strip so all groups can share the rules for the largest group. #}
     {% set tabs = namespace(max_count=0) %}
-    {% if page and page.content %}
-      {% for group in page.content.split('<div ')[1:] %}
-        {% set tag = ' ' ~ group.partition('>')[0].replace("'", '"') %}
-        {% set classes = tag.partition(' class="')[2].partition('"')[0].split() %}
-        {% if 'tabbed-set' in classes and 'tabbed-alternate' in classes %}
-          {% set number, _, count = tag.partition(' data-tabs="')[2].partition('"')[0].partition(':') %}
-          {% set inputs = group.count('<input ') %}
-          {% if number.isdecimal() and count.isdecimal() and count | length <= inputs | string | length %}
-            {% if tabs.max_count < count | int <= inputs %}
-              {% set tabs.max_count = count | int %}
-            {% endif %}
-          {% endif %}
+    {% if page and page.content and 'tabbed-labels' in page.content %}
+      {% for element in (page.content | lower).split('<div')[1:] %}
+        {% set block = element.partition('</div')[0] %}
+        {% if 'tabbed-labels' in block %}
+          {% set tabs.max_count = [tabs.max_count, block.count('</label')] | max %}
         {% endif %}
       {% endfor %}
     {% endif %}

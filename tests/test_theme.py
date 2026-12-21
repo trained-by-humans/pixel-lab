@@ -550,9 +550,43 @@ def test_equation_keyboard_access(page, site_url):
     expect(display).to_be_focused()
     page.keyboard.press("ArrowRight")
     page.wait_for_function("document.querySelector('div.arithmatex').scrollLeft > 0")
+    page.keyboard.press("ArrowLeft")
+    page.wait_for_function("document.querySelector('div.arithmatex').scrollLeft === 0")
     display.evaluate("el => el.firstChild.style.width = '10px'")
     expect(display).not_to_have_attribute("tabindex", "0")
     expect(display).not_to_have_attribute("role", "region")
+    expect(display).not_to_have_attribute("aria-label", "Scrollable equation")
+
+
+def test_equation_preserves_authored_attributes(page, site_url):
+    url = f"{site_url}/guide/extensions/"
+
+    def add_equation_attributes(route):
+        response = route.fetch()
+        html = response.text().replace(
+            '<div class="arithmatex">',
+            '<div class="arithmatex" role="math" aria-label="Area formula" tabindex="-1">',
+            1,
+        )
+        route.fulfill(response=response, body=html)
+
+    page.route(url, add_equation_attributes)
+    page.goto(url)
+    display = page.locator("div.arithmatex")
+    for width in (2000, 10):
+        overflow = display.evaluate(
+            """async (el, width) => {
+                el.replaceChildren(document.createElement('span'));
+                el.firstChild.style.cssText = `display: block; width: ${width}px; height: 20px;`;
+                await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                return el.scrollWidth > el.clientWidth;
+            }""",
+            width,
+        )
+        assert overflow == (width == 2000)
+        expect(display).to_have_attribute("role", "math")
+        expect(display).to_have_attribute("aria-label", "Area formula")
+        expect(display).to_have_attribute("tabindex", "-1")
 
 
 def test_footnote_history_and_scroll(page, site_url):
@@ -934,12 +968,19 @@ def test_large_tab_groups(browser, site_url: str, width: int, javascript: bool) 
         page.close()
 
 
-@pytest.mark.parametrize("quote", ["'", '"'])
-def test_quoted_tab_groups(browser, tmp_path, quote):
+@pytest.mark.parametrize("opening_tag", [
+    pytest.param('<div class="tabbed-set tabbed-alternate" data-tabs=\'1:2\'>', id="single-quotes"),
+    pytest.param('<div class="tabbed-set tabbed-alternate" data-tabs="1:2">', id="double-quotes"),
+    pytest.param('<div\n  class="tabbed-set tabbed-alternate" data-tabs="1:2">', id="multiline"),
+    pytest.param('<div title="2 > 1" class="tabbed-set tabbed-alternate" data-tabs="1:2">', id="angle-bracket"),
+    pytest.param('<div class="tabbed-set tabbed-alternate" data-tabs="widget:1e309">', id="invalid-metadata"),
+    pytest.param('<div class="tabbed-set tabbed-alternate">', id="no-metadata"),
+])
+def test_tab_group_opening_tag(browser, tmp_path, opening_tag):
     docs = tmp_path / "docs"
     docs.mkdir()
     (docs / "index.md").write_text(f"""
-<div class="tabbed-set tabbed-alternate" data-tabs={quote}1:2{quote}>
+{opening_tag}
 <input checked type="radio" name="tabs" id="one">
 <input type="radio" name="tabs" id="two">
 <div class="tabbed-labels"><label for="one">One</label><label for="two">Two</label></div>
