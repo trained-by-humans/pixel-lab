@@ -31,7 +31,7 @@ nav:
       - Analytics and privacy: setup/analytics.md
   - Components:
       - Overview: components/index.md
-      - Text and lists: components/text.md
+      - Text formatting: components/text.md
       - Card grids: components/cards.md
       - Code blocks: components/code-blocks.md
       - Alerts: components/alerts.md

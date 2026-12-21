@@ -48,8 +48,6 @@ For the highlighted examples below, also enable [Code blocks](code-blocks.md#ena
 
 Indent each panel's content four spaces. The first tab starts selected.
 Tab selection uses CSS and remains usable without JavaScript.
-Groups have no fixed tab limit. Labels wrap on narrow screens. If they become
-hard to scan, split the examples into separate sections.
 
 ## Layout modes
 

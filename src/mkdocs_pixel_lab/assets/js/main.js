@@ -340,17 +340,32 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.querySelectorAll(".main div.arithmatex").forEach((equation) => {
+    const defaults = [
+      ["tabindex", "0"],
+      ["role", "region"],
+      ["aria-label", "Scrollable equation"],
+    ];
+    const addedAttributes = new Set();
     const update = () => {
-      if (equation.scrollWidth > equation.clientWidth) {
-        equation.tabIndex = 0;
-        equation.setAttribute("role", "region");
-        equation.setAttribute("aria-label", "Scrollable equation");
-      } else {
-        equation.removeAttribute("tabindex");
-        equation.removeAttribute("role");
-        equation.removeAttribute("aria-label");
-      }
+      const overflowing = equation.scrollWidth > equation.clientWidth;
+      defaults.forEach(([name, value]) => {
+        if (overflowing) {
+          if (equation.hasAttribute(name) || (name === "aria-label" && equation.hasAttribute("aria-labelledby"))) return;
+          equation.setAttribute(name, value);
+          addedAttributes.add(name);
+        } else if (addedAttributes.delete(name) && equation.getAttribute(name) === value) {
+          equation.removeAttribute(name);
+        }
+      });
     };
+    equation.addEventListener("keydown", (event) => {
+      if (event.target !== equation || event.defaultPrevented || event.altKey ||
+          event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (equation.scrollWidth <= equation.clientWidth) return;
+      event.preventDefault();
+      equation.scrollLeft += event.key === "ArrowRight" ? 40 : -40;
+    });
     new ResizeObserver(update).observe(equation);
     // Math renderers can replace the contents without resizing the container.
     new MutationObserver(update).observe(equation, {

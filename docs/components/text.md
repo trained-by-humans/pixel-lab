@@ -1,4 +1,4 @@
-# Text and lists
+# Text formatting
 
 Headings, basic text, links, quotations, and lists use standard Markdown.
 No extra extension is required.
@@ -82,22 +82,38 @@ A reference jumps to its note.[^sample]
 
 ### Definition lists
 
+These terms describe a theme's colors.
+
 Palette
 :   The colors available to a drawing.
 
+Accent color
+:   A color used to draw attention to important elements.
+
 ```markdown
+These terms describe a theme's colors.
+
 Palette
 :   The colors available to a drawing.
+
+Accent color
+:   A color used to draw attention to important elements.
 ```
 
 ### Task lists
 
+Track the steps in a palette review.
+
 - [x] Choose a palette
 - [ ] Test the contrast
+- [ ] Preview at a narrow width
 
 ```markdown
+Track the steps in a palette review.
+
 - [x] Choose a palette
 - [ ] Test the contrast
+- [ ] Preview at a narrow width
 ```
 
 Checkboxes show the state recorded in Markdown. They are disabled by default
@@ -113,8 +129,16 @@ markdown_extensions:
 ## Math
 
 For inline and display math, enable `pymdownx.arithmatex` from Pymdown
-Extensions. Generic mode preserves TeX inside `.arithmatex` elements.
-Without a renderer or with JavaScript disabled, readers see the TeX source.
+Extensions in `mkdocs.yml`.
+
+```yaml hl_lines="2 3"
+markdown_extensions:
+  - pymdownx.arithmatex:
+      generic: true
+```
+
+Generic mode preserves TeX inside `.arithmatex` elements. Without a renderer
+or with JavaScript disabled, readers see the TeX source.
 
 ```markdown
 The area of a square with side $s$ is $s^2$.
@@ -144,14 +168,11 @@ document.querySelectorAll(".arithmatex").forEach((node) => {
 });
 ```
 
-Add `vendor/katex/katex.min.css` to the `extra_css` list in `mkdocs.yml`
-as described in [Load custom CSS](customization.md#load-custom-css).
-Merge these settings into the same file, keeping the scripts in this order:
+Add `vendor/katex/katex.min.css` to `extra_css` in `mkdocs.yml` as described
+in [Load custom CSS](customization.md#load-custom-css). Add the scripts to the
+top-level `extra_javascript` list in the order shown.
 
 ```yaml
-markdown_extensions:
-  - pymdownx.arithmatex:
-      generic: true
 extra_javascript:
   - vendor/katex/katex.min.js
   - vendor/katex/auto-render.min.js
@@ -184,17 +205,19 @@ These CSS variables take their default values from the corresponding theme setti
 
 | Property | Description | Theme setting | Default |
 | --- | --- | --- | --- |
-| `--ink` | Body text and hovered links | `text_color` | Dark green-gray · `#182018` |
+| `--ink` | Body text, hovered links, and task checkbox outlines and marks | `text_color` | Dark green-gray · `#182018` |
 | `--muted` | Quotation text | `muted_text_color` | Gray-green · `#5f665d` |
 | `--accent` | Quotation's left rail | `accent_color` | Leaf green · `#4caf50` |
 | `--accent-dark` | Link text | `accent_dark_color` | Dark green · `#287c35` |
-| `--surface2` | Inline code background | `surface_alt_color` | Pale khaki · `#e8e4cf` |
+| `--surface` | Task checkbox background | `surface_color` | Ivory · `#fffdf2` |
+| `--surface2` | Plain inline code background | `surface_alt_color` | Pale khaki · `#e8e4cf` |
 | `--inline-code-border` | Inline code border | `inline_code_border_color` | Dark green at 45% · `rgba(40, 124, 53, 0.45)` |
 | `--border` | H2 heading divider | `border_color` | Near-black · `#101410` |
 
 Body text inherits its font and color from the page. Set `font-family` or
 `color` on a content wrapper to change those defaults locally; headings, links,
 quotations, and code also have their own style rules.
+Highlighted inline code uses the [code palette](code-blocks.md#component-properties).
 
 See [Colors](../setup/colors.md) for palette configuration and
 [Fonts](../setup/fonts.md) for typography defaults and overrides.
@@ -210,5 +233,10 @@ Use these selectors to style text within the page content.
 | `.main h2` | `border-bottom`, `padding-bottom` | The divider beneath second-level headings |
 | `.main p, .main li` | `max-width`, `line-height`, `margin` | Paragraph and list-item reading width, line spacing, and margins |
 | `.main a, .main a:hover` | `color`, `text-decoration` | Content link appearance and hover state |
+| `.main dt, .main dd` | `font-weight`, `margin` | Definition terms and their descriptions |
+| `.main .footnote, .main .footnote-ref, .main .footnote-backref` | `font-size`, `color` | Footnote text, references, and return links |
+| `.main .task-list-item input[type="checkbox"]:disabled` | `background`, `border`, `color` | Disabled checkbox fill, outline, and checkmark color outside forced-colors mode |
 | `.main blockquote` | `border-left`, `color`, `padding-left`, `margin` | Quotation rail, text, inset, and surrounding space |
 | `.main :not(pre) > code` | `background`, `border`, `font-family`, `font-size`, `padding` | Inline code fill, frame, typography, and inset |
+| `.main code.highlight` | `background`, `color`, `overflow-wrap` | Highlighted inline code colors and long-identifier wrapping |
+| `.main div.arithmatex` | `margin`, `overflow-x` | Display equation spacing and horizontal scrolling |

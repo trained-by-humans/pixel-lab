@@ -48,11 +48,9 @@ theme:
 | --- | --- | --- |
 | `show_page_navigation` | `false` | Shows links to adjacent pages in MkDocs navigation order |
 
-Links work without JavaScript. When a link crosses into another top-level
-section, it includes the destination section name, as in **Theme setup / Overview**.
-The section name is omitted when it matches the page title.
 The first page shows only Next and the last shows only Previous. Pages with
-no neighbors show neither link. On small screens the links stack vertically.
+no neighbors show neither link. When a link crosses into another top-level
+section, it includes the destination section name, as in **Theme setup / Overview**.
 
 To hide both links on one page, start its Markdown file with this front matter:
 
