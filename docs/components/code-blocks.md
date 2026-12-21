@@ -34,6 +34,26 @@ print(greet("Pixel Lab"))
 Set the language after the opening fence. Code keeps its whitespace and
 scrolls horizontally when a line is wider than the available space.
 
+## Inline highlighting
+
+For short samples, add `pymdownx.inlinehilite` alongside `pymdownx.highlight`.
+Pixel Lab installs Pymdown Extensions and Pygments. Highlighting runs at build
+time and needs no browser scripts.
+
+```yaml hl_lines="4"
+markdown_extensions:
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+```
+
+Start an inline code span with `#!` and the language name. For example,
+`#!python return "pixel"` uses the code block palette.
+
+```markdown
+Return a label with `#!python return "pixel"`.
+```
+
 ## Emphasize lines
 
 ```{ .python hl_lines="2" }

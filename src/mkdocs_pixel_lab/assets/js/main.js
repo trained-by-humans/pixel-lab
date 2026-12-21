@@ -339,13 +339,37 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
+  document.querySelectorAll(".main div.arithmatex").forEach((equation) => {
+    const update = () => {
+      if (equation.scrollWidth > equation.clientWidth) {
+        equation.tabIndex = 0;
+        equation.setAttribute("role", "region");
+        equation.setAttribute("aria-label", "Scrollable equation");
+      } else {
+        equation.removeAttribute("tabindex");
+        equation.removeAttribute("role");
+        equation.removeAttribute("aria-label");
+      }
+    };
+    new ResizeObserver(update).observe(equation);
+    // Math renderers can replace the contents without resizing the container.
+    new MutationObserver(update).observe(equation, {
+      childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ["style", "class"],
+    });
+    document.fonts.ready.then(update);
+  });
+
   const trackedHeadings = Array.from(
     document.querySelectorAll(".main h2[id], .main h3[id], .main h4[id], .main h5[id], .main h6[id]"),
   );
   let trackingFrame;
+  let resumedHash;
 
   const updateHeadingFragment = () => {
     trackingFrame = undefined;
+    if (location.hash && location.hash !== resumedHash &&
+        document.querySelector(".footnote li:target, sup:target > .footnote-ref")) return;
     const headerHeight = document.querySelector(".header")?.getBoundingClientRect().height ?? 0;
     const tabsHeight = document.querySelector(".tabs")?.getBoundingClientRect().height ?? 0;
     const offset = headerHeight + tabsHeight + 24;
@@ -368,6 +392,17 @@ document.addEventListener("DOMContentLoaded", () => {
       trackingFrame = window.requestAnimationFrame(updateHeadingFragment);
     };
 
+    window.addEventListener("popstate", () => { resumedHash = undefined; });
+    // Keep native anchor and history jumps intact until the reader scrolls again.
+    const resumeTracking = () => { resumedHash = location.hash; };
+    window.addEventListener("wheel", resumeTracking, { passive: true });
+    window.addEventListener("touchmove", resumeTracking, { passive: true });
+    window.addEventListener("pointerdown", resumeTracking);
+    window.addEventListener("keydown", (event) => {
+      if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) {
+        resumeTracking();
+      }
+    });
     window.addEventListener("scroll", scheduleHeadingTracking, { passive: true });
     window.addEventListener("resize", scheduleHeadingTracking);
     scheduleHeadingTracking();

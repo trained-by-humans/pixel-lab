@@ -435,7 +435,35 @@ p:has(> a:only-child > img:only-child) { max-width: none; }
 .main h3[id],
 .main h4[id],
 .main h5[id],
-.main h6[id] { scroll-margin-top: 136px; }
+.main h6[id],
+.main sup[id]:has(> .footnote-ref),
+.main .footnote li[id] { scroll-margin-top: 136px; }
+
+/* Keep wide display equations scrollable inside the reading column. */
+div.arithmatex { overflow-x: auto; }
+
+/* Disabled native checkmarks can fade into the page background. */
+@media (forced-colors: none) {
+  .task-list-item input[type="checkbox"]:disabled {
+    appearance: none;
+    background: var(--surface);
+    border: 2px solid var(--ink);
+    color: var(--ink);
+    height: 1em;
+    vertical-align: middle;
+    width: 1em;
+  }
+  .task-list-item input[type="checkbox"]:disabled:checked::before {
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    content: "";
+    display: block;
+    height: 65%;
+    margin: 0 auto;
+    transform: rotate(45deg);
+    width: 35%;
+  }
+}
 
 /* Optically align smaller inline monospace text with the surrounding prose. */
 code { background: var(--surface2); border: 1px solid var(--inline-code-border); font-family: "IBM Plex Mono", monospace; font-size: 0.9em; padding: 2px 5px; vertical-align: 0.04em; }
@@ -463,6 +491,7 @@ pre code, .highlight pre code {
   width: max-content;
 }
 .highlight { position: relative; }
+code.highlight { background: var(--code); color: var(--code-text); overflow-wrap: anywhere; }
 .code-copy {
   background: var(--surface);
   border: 2px solid var(--border);
