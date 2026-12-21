@@ -163,6 +163,29 @@
         {% include "page_source.html" %}
         {% if page %}{{ page.content }}{% endif %}
         <footer class="footer">
+          {% if page and config.theme.show_page_navigation and page.meta.get("show_page_navigation", true)
+                and (page.previous_page or page.next_page) %}
+            {% set section = page.ancestors | last | default(none) %}
+            <nav class="page-navigation" aria-label="Page navigation">
+              {% for target, relation, direction in [(page.previous_page, "prev", "Previous"), (page.next_page, "next", "Next")] %}
+                {% if target %}
+                  <a rel="{{ relation }}" href="{{ target.url | url | e }}">
+                    <span>{{ direction }}</span>
+                    {% set destination = target.ancestors | last | default(none) %}
+                    {% set title = target.title %}
+                    {# Only heading-derived titles already contain HTML entities. #}
+                    {% if "title" not in target.__dict__ and "title" not in target.meta and target._title_from_render %}
+                      {% set title = title | striptags %}
+                    {% endif %}
+                    {% if destination and destination is not sameas section and destination.title != title %}
+                      {{ destination.title | e }} /
+                    {% endif %}
+                    {{ title | e }}
+                  </a>
+                {% endif %}
+              {% endfor %}
+            </nav>
+          {% endif %}
           {% if site_navigation and site_navigation.get("show_footer", true) and site_navigation.get("catalog") %}
             <nav class="package-footer" aria-label="Related sites">
               <span class="package-footer__label">{{ site_navigation.get("footer_label", "Related sites") | upper }}</span>

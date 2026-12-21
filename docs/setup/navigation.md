@@ -33,6 +33,38 @@ to control their order, labels, and grouping.
 See [MkDocs: configure pages and navigation](https://www.mkdocs.org/user-guide/writing-your-docs/#configure-pages-and-navigation)
 for the underlying `nav` behavior.
 
+## Footer navigation
+
+Show Previous and Next links above the footer credits by adding this setting
+to `mkdocs.yml`:
+
+```yaml hl_lines="3"
+theme:
+  name: pixel-lab
+  show_page_navigation: true
+```
+
+| Parameter | Default | Effect |
+| --- | --- | --- |
+| `show_page_navigation` | `false` | Shows links to adjacent pages in MkDocs navigation order |
+
+Links work without JavaScript. When a link crosses into another top-level
+section, it includes the destination section name, as in **Theme setup / Overview**.
+The section name is omitted when it matches the page title.
+The first page shows only Next and the last shows only Previous. Pages with
+no neighbors show neither link. On small screens the links stack vertically.
+
+To hide both links on one page, start its Markdown file with this front matter:
+
+```markdown
+---
+show_page_navigation: false
+---
+```
+
+The page stays in the reading order. [Related sites](related-sites.md#footer)
+and other footer controls are independent of this setting.
+
 ## Responsive behavior
 
 Narrow screens use a navigation drawer with the same section and page links.
@@ -44,8 +76,7 @@ At 850px and below, toolbar buttons reduce to icons while retaining accessible
 labels and tooltips. The site name stays on one line and truncates when space runs out.
 
 Keep hierarchies shallow: Pixel Lab currently renders up to three navigation
-levels. It doesn't provide a separate visible on-page table of contents or
-previous/next page controls.
+levels. It doesn't provide a separate visible on-page table of contents.
 Heading anchor links are configured separately in [Heading permalinks](heading-permalinks.md).
 
 ## Further customization

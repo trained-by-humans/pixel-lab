@@ -75,6 +75,14 @@ Pymdown Extensions, and Pygments.
 Starting a new project? Follow [Get started](https://trained-by-humans.github.io/pixel-lab/getting-started/) for
 environment setup, a new site, and enabling Markdown extensions.
 
+## Footer navigation
+
+Add `show_page_navigation: true` under `theme` in `mkdocs.yml` to show
+Previous and Next links in navigation order. To hide them on one page,
+put `show_page_navigation: false` in that page's YAML front matter.
+See [Footer navigation](https://trained-by-humans.github.io/pixel-lab/setup/navigation/#footer-navigation)
+for examples.
+
 ## Documentation
 
 - [Theme setup](https://trained-by-humans.github.io/pixel-lab/setup/): colors, fonts, icons, branding, navigation, search, repository links, and analytics.
