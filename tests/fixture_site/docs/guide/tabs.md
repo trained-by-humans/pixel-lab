@@ -77,3 +77,89 @@
         ```
 
 </div>
+
+## Large groups
+
+<div id="many-tabs" markdown="1">
+
+=== "Tab 1"
+
+    Panel 1.
+
+=== "Tab 2"
+
+    Panel 2.
+
+=== "Tab 3"
+
+    Panel 3.
+
+=== "Tab 4"
+
+    Panel 4.
+
+=== "Tab 5"
+
+    Panel 5.
+
+=== "Tab 6"
+
+    Panel 6.
+
+=== "Tab 7"
+
+    Panel 7.
+
+=== "Tab 8"
+
+    Panel 8.
+
+=== "Tab 9"
+
+    Panel 9.
+
+=== "Tab 10"
+
+    Panel 10.
+
+    === "Inner 1"
+
+        Nested panel 1.
+
+    === "Inner 2"
+
+        Nested panel 2.
+
+    === "Inner 3"
+
+        Nested panel 3.
+
+    === "Inner 4"
+
+        Nested panel 4.
+
+    === "Inner 5"
+
+        Nested panel 5.
+
+    === "Inner 6"
+
+        Nested panel 6.
+
+    === "Inner 7"
+
+        Nested panel 7.
+
+    === "Inner 8"
+
+        Nested panel 8.
+
+    === "Inner 9"
+
+        Nested panel 9.
+
+    === "Inner 10"
+
+        Nested panel 10.
+
+</div>

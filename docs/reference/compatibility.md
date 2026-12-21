@@ -28,7 +28,6 @@ rather than copying Material-specific feature flags.
 Current boundaries include:
 
 - [Navigation](../setup/navigation.md#responsive-behavior) renders up to three levels.
-- [Content tabs](../components/tabs.md#limits) support selection styles for up to eight tabs in a group.
 - One configured [palette](../setup/colors.md); no runtime light/dark switch.
 - No separate visible page-contents sidebar.
 - No built-in localization system or dedicated generated 404 template.
