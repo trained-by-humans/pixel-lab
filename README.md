@@ -35,9 +35,8 @@ includes examples of its components.
 
 ## What’s new
 
-- **[Markdown extensions](https://trained-by-humans.github.io/pixel-lab/components/text/#optional-extensions)**
-- **[Card grids](https://trained-by-humans.github.io/pixel-lab/components/cards/)** — Build responsive landing pages and section indexes with Markdown cards, images, code, and customizable spacing.
-- **[Collapsible layout modes](https://trained-by-humans.github.io/pixel-lab/components/details/#layout-modes)** — Display code and tables flush with the container, or use padded layouts for prose and mixed content.
+- **[Markdown extensions](https://trained-by-humans.github.io/pixel-lab/components/text/#optional-extensions)** — Add footnotes, task lists, definition lists, inline syntax highlighting, and optional self-hosted math.
+- **[Footer navigation](https://trained-by-humans.github.io/pixel-lab/setup/navigation/#footer-navigation)** — Guide readers through your docs with Previous and Next links that show when they enter a new section.
 
 ## Features
 
@@ -74,14 +73,6 @@ Pymdown Extensions, and Pygments.
 
 Starting a new project? Follow [Get started](https://trained-by-humans.github.io/pixel-lab/getting-started/) for
 environment setup, a new site, and enabling Markdown extensions.
-
-## Footer navigation
-
-Add `show_page_navigation: true` under `theme` in `mkdocs.yml` to show
-Previous and Next links in navigation order. To hide them on one page,
-put `show_page_navigation: false` in that page's YAML front matter.
-See [Footer navigation](https://trained-by-humans.github.io/pixel-lab/setup/navigation/#footer-navigation)
-for examples.
 
 ## Documentation
 

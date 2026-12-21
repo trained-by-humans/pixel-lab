@@ -6,7 +6,7 @@ appearance options configured globally under `theme`.
 
 | Component | What you'll find |
 | --- | --- |
-| [Text and lists](text.md) | Headings, emphasis, links, quotations, lists, and inline code |
+| [Text formatting](text.md) | Headings, emphasis, links, quotations, lists, and inline code |
 | [Card grids](cards.md) | Responsive landing pages, list and block cards, and grid spacing |
 | [Code blocks](code-blocks.md) | Syntax highlighting, line emphasis, copying, and code colors |
 | [Alerts](alerts.md) | Predefined callout titles and type-specific colors |

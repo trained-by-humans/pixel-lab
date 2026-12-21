@@ -103,7 +103,7 @@ These CSS variables take their default values from the corresponding theme setti
 
 Syntax colors apply to the Pygments token classes styled by the theme, not
 every possible token independently. Inline code has separate surface and border
-styles; see [Text and lists](text.md#customization).
+styles; see [Text formatting](text.md#customization).
 
 See [Colors](../setup/colors.md) for palette configuration and
 [Fonts](../setup/fonts.md) for typography defaults and overrides.
