@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import functools
 import http.server
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -837,6 +839,90 @@ def test_desktop_experience(page, site_url: str, tmp_path: Path) -> None:
     copy_button = page.get_by_role("button", name="Copy code to clipboard").first
     copy_button.click()
     expect(copy_button).to_have_text("COPIED")
+
+
+@pytest.fixture()
+def prefixed_search_site(site_dir, tmp_path):
+    site = tmp_path / "handbook"
+    shutil.copytree(site_dir, site)
+    index_file = site / "search" / "search_index.json"
+    index = json.loads(index_file.read_text())
+    index["docs"] = [
+        {
+            "location": "guide/nested/#fragment-target",
+            "title": "Needle and Alpha",
+            "text": "Opening text. " * 32 + "A late Needle and <em>ALPHA</em> match.",
+        },
+        {"location": "", "title": "Titleonly", "text": "Useful introduction."},
+    ]
+    index_file.write_text(json.dumps(index))
+    yield from serve_site(tmp_path)
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_search_result_is_one_link_with_matching_context(page, prefixed_search_site, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    page.goto(f"{prefixed_search_site}/handbook/guide/nested/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    query.fill("needle Alpha")
+    link = results.get_by_role("link", name="Needle and Alpha", exact=True)
+    expect(link).to_be_visible()
+    expect(link.locator("h3 mark")).to_have_text(["Needle", "Alpha"])
+    expect(link.locator("p mark")).to_have_text(["Needle", "ALPHA"])
+    expect(link.locator("p")).to_contain_text("<em>ALPHA</em>")
+    expect(link.locator("em")).to_have_count(0)
+    assert "Opening text. " * 10 not in link.inner_text()
+    assert link.evaluate("(a) => a.href").endswith("/handbook/guide/nested/#fragment-target")
+    assert results.evaluate("(el) => el.scrollWidth <= el.clientWidth")
+    assert link.evaluate("""(a) => {
+        const box = a.getBoundingClientRect();
+        return document.elementFromPoint(box.left + 3, box.top + 3)?.closest('a') === a;
+    }""")
+    link.hover()
+    assert link.evaluate("(a) => getComputedStyle(a).backgroundColor") != "rgba(0, 0, 0, 0)"
+    query.press("Tab")
+    expect(link).to_be_focused()
+    assert link.evaluate("(a) => getComputedStyle(a).outlineStyle") != "none"
+    link.press("Enter")
+    expect(page).to_have_url(f"{prefixed_search_site}/handbook/guide/nested/#fragment-target")
+
+
+def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/?q=needle")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    results = page.locator("#mkdocs-search-results")
+    expect(results.locator("mark").first).to_have_text("Needle")
+    query = page.locator("#mkdocs-search-query")
+    query.fill("Titleonly")
+    link = results.get_by_role("link", name="Titleonly", exact=True)
+    expect(link.locator("p")).to_have_text("Useful introduction.")
+    expect(link.locator("mark")).to_have_text(["Titleonly"])
+    assert link.evaluate("(a) => a.href").endswith("/handbook/")
+    query.clear()
+    expect(results).to_be_empty()
+
+
+def test_search_matches_punctuation_literally_and_can_disable_marks(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("needle")
+    results = page.locator("#mkdocs-search-results")
+    expect(results.locator("mark").first).to_have_text("Needle")
+    render = """(enabled) => {
+        // Feed the stock worker's result shape directly; Lunr has its own query grammar.
+        document.querySelector("#mkdocs-search-query").value = "C++ [a]";
+        document.querySelector("#mkdocs-search-results").dataset.highlightTerms = String(enabled);
+        window.displayResults([{title: "C++ [A]", location: "", text: "Cxx, [a] and <em>C++</em>"}]);
+    }"""
+    page.evaluate(render, True)
+    expect(results.locator("mark")).to_have_text(["C++", "[A]", "[a]", "C++"])
+    expect(results.locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
+    expect(results.locator("em")).to_have_count(0)
+    page.evaluate(render, False)
+    expect(results.locator("mark")).to_have_count(0)
+    expect(results.get_by_role("link", name="C++ [A]").locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
 
 
 def test_search_updates_when_the_query_changes_without_keypresses(page, site_url: str) -> None:
