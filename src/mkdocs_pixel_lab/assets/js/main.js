@@ -84,6 +84,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // MkDocs 1.6 binds keyup when the index is ready, which can happen before or after this runs.
       let searchReady = typeof window.min_search_length === "number";
       let searchEdited = false;
+      let warnedAboutWorkerFormat = false;
       let searchTimer;
       const scheduleSearch = () => {
         window.clearTimeout(searchTimer);
@@ -108,20 +109,98 @@ document.addEventListener("DOMContentLoaded", () => {
           searchInput.removeEventListener("keyup", doSearch);
         }
       };
-      const appendMatches = (element, text, pattern) => {
-        if (!pattern || searchResults.dataset.highlightTerms === "false") {
-          element.textContent = text;
-          return;
-        }
+      const appendMatches = (element, text, ranges) => {
         let offset = 0;
-        for (const match of text.matchAll(pattern)) {
+        for (const [from, to] of ranges) {
           const mark = document.createElement("mark");
-          mark.textContent = match[0];
-          element.append(text.slice(offset, match.index), mark);
-          offset = match.index + match[0].length;
+          mark.textContent = text.slice(from, to);
+          element.append(text.slice(offset, from), mark);
+          offset = to;
         }
         element.append(text.slice(offset));
       };
+      const literalResult = (result, pattern) => {
+        const text = result.text || result.summary || "";
+        const { excerpt, literalRanges } = window.pixelLabSearchExcerpts;
+        const preview = excerpt(text, text.search(pattern));
+        return {
+          summary: preview.prefix + preview.text + preview.suffix,
+          highlights: {
+            title: literalRanges(result.title, pattern),
+            summary: literalRanges(preview.text, pattern, preview.prefix.length),
+          },
+        };
+      };
+      const groupResults = (results) => {
+        const pages = new Map();
+        for (const result of results) {
+          const href = window.joinUrl(window.base_url, result.location);
+          const [pageHref] = href.split("#", 1);
+          if (!pages.has(pageHref)) pages.set(pageHref, { href: pageHref, sections: [] });
+          const page = pages.get(pageHref);
+          const entry = { result, href };
+          if (href === pageHref) {
+            page.match ??= entry;
+          } else {
+            page.title ??= result.pageTitle;
+            page.sections.push(entry);
+          }
+        }
+        return [...pages.values()];
+      };
+      const renderBatches = (container, items, renderItem) => {
+        const more = document.createElement("button");
+        more.type = "button";
+        more.className = "search-results__more";
+        more.textContent = "Show more results";
+        let index = 0;
+        const appendBatch = () => {
+          const fragment = document.createDocumentFragment();
+          const end = Math.min(index + 10, items.length);
+          for (; index < end; index++) fragment.append(renderItem(items[index]));
+          if (more.parentNode) {
+            const firstLink = fragment.querySelector("a");
+            more.before(fragment);
+            firstLink?.focus();
+          } else {
+            container.append(fragment);
+            if (index < items.length) container.append(more);
+          }
+          if (index === items.length) more.remove();
+        };
+        more.addEventListener("click", appendBatch);
+        appendBatch();
+      };
+      const renderLink = (href, label, heading, ranges = [], excerpt = "", excerptRanges = []) => {
+        const link = document.createElement("a");
+        link.href = href;
+        link.setAttribute("aria-label", label);
+        const title = document.createElement(heading);
+        appendMatches(title, label, ranges);
+        link.append(title);
+        if (excerpt) {
+          const description = document.createElement("p");
+          appendMatches(description, excerpt, excerptRanges);
+          link.append(description);
+        }
+        return link;
+      };
+      const renderMoreSections = (sections, renderSection) => {
+        const details = document.createElement("details");
+        details.className = "search-page__more";
+        const summary = document.createElement("summary");
+        summary.textContent = `Show ${sections.length} more ${sections.length === 1 ? "section" : "sections"}`;
+        details.append(summary);
+        details.addEventListener("toggle", function expandSections() {
+          if (!details.open) return;
+          details.removeEventListener("toggle", expandSections);
+          const remaining = document.createElement("div");
+          details.append(remaining);
+          renderBatches(remaining, sections, renderSection);
+        });
+        return details;
+      };
+      const normalizeTitle = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
       window.displayResults = (results) => {
         // A worker response can arrive after the query has been cleared.
         const query = searchInput.value.trim();
@@ -131,30 +210,73 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
 
-        const terms = [...new Set(query.split(/\s+/))].sort((a, b) => b.length - a.length);
-        const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-        const pattern = new RegExp(escaped.join("|"), "giu");
-        const cards = document.createDocumentFragment();
-        for (const result of results) {
+        const highlight = searchResults.dataset.highlightTerms !== "false";
+        let pattern;
+        const renderResult = ({ result, href }, heading, { includeExcerpt = true, label = result.title } = {}) => {
+          let { summary, highlights } = result;
+          if (typeof result.query !== "string" || typeof summary !== "string"
+              || !Array.isArray(highlights?.title) || !Array.isArray(highlights?.summary)) {
+            if (!warnedAboutWorkerFormat) {
+              console.warn("Pixel Lab search worker returned results without highlight data. Using literal query matching.");
+              warnedAboutWorkerFormat = true;
+            }
+            pattern ??= window.pixelLabSearchExcerpts.literalPattern(query);
+            ({ summary, highlights } = literalResult(result, pattern));
+          } else if (result.query !== query) {
+            highlights = undefined;
+          }
+          if (!highlight) highlights = undefined;
+          const titleRanges = label === result.title ? highlights?.title : undefined;
+          return renderLink(href, label, heading, titleRanges,
+            includeExcerpt ? summary : "", highlights?.summary);
+        };
+        let navigationTitles;
+        const fallbackPageTitle = (href) => {
+          navigationTitles ??= new Map([...document.querySelectorAll(".mobile-nav__content a")]
+            .map((link) => [link.href, link.textContent.trim()]));
+          const url = new URL(href, document.baseURI);
+          return navigationTitles.get(url.href) || url.pathname;
+        };
+        const renderSection = (entry) => renderResult(entry, "h4");
+        const renderPage = (page) => {
           const article = document.createElement("article");
-          const link = document.createElement("a");
-          link.href = window.joinUrl(window.base_url, result.location);
-          link.setAttribute("aria-label", result.title);
-          const title = document.createElement("h3");
-          appendMatches(title, result.title, pattern);
-
-          // The stock worker returns the full text alongside its 200-character summary.
-          const text = result.text || result.summary || "";
-          const start = Math.max(0, text.search(pattern) - 48);
-          const end = Math.min(start + 200, text.length);
-          const excerpt = (start ? "…" : "") + text.slice(start, end).trim() + (end < text.length ? "…" : "");
-          const description = document.createElement("p");
-          appendMatches(description, excerpt, pattern);
-          link.append(title, description);
-          article.append(link);
-          cards.append(article);
-        }
-        searchResults.replaceChildren(cards);
+          article.className = "search-page";
+          const pageTitle = page.match?.result.title || page.title || fallbackPageTitle(page.href);
+          const normalizedTitle = normalizeTitle(pageTitle);
+          const matches = [];
+          let pageMatch = page.match;
+          let leadingPageSection;
+          for (const entry of page.sections) {
+            if (normalizeTitle(entry.result.title) === normalizedTitle) {
+              pageMatch ??= entry;
+              if (entry === page.sections[0] && (entry.result.text || entry.result.summary)) {
+                leadingPageSection = entry;
+              }
+            } else {
+              matches.push(entry);
+            }
+          }
+          const pageTeaser = leadingPageSection ?? pageMatch;
+          if (pageTeaser) {
+            article.append(renderResult({ result: pageTeaser.result, href: page.href }, "h3", {
+              includeExcerpt: Boolean(leadingPageSection) || !matches.length,
+              label: pageTitle,
+            }));
+          } else {
+            article.append(renderLink(page.href, pageTitle, "h3"));
+          }
+          if (matches.length) {
+            const sections = document.createElement("div");
+            sections.className = "search-page__sections";
+            if (!leadingPageSection) sections.append(renderSection(matches[0]));
+            const more = leadingPageSection ? matches : matches.slice(1);
+            if (more.length) sections.append(renderMoreSections(more, renderSection));
+            article.append(sections);
+          }
+          return article;
+        };
+        searchResults.replaceChildren();
+        renderBatches(searchResults, groupResults(results), renderPage);
       };
       if (searchReady && searchInput.value) scheduleSearch();
     }
@@ -176,7 +298,8 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     document.addEventListener("click", (event) => {
-      if (!searchShell.contains(event.target)) setSearchOpen(false);
+      // The last batch can remove its button before the click reaches the document.
+      if (!event.composedPath().includes(searchShell)) setSearchOpen(false);
     });
 
     searchShell.addEventListener("pointerenter", (event) => {

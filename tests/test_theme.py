@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
@@ -848,13 +849,63 @@ def prefixed_search_site(site_dir, tmp_path):
     index_file = site / "search" / "search_index.json"
     index = json.loads(index_file.read_text())
     index["docs"] = [
+        {"location": "guide/nested/", "title": "Nested Guide", "text": "A groupable introduction to the guide."},
+        {"location": "guide/media/", "title": "Media Guide", "text": "Introduction to media."},
         {
             "location": "guide/nested/#fragment-target",
             "title": "Needle and Alpha",
             "text": "Opening text. " * 32 + "A late Needle and <em>ALPHA</em> match.",
         },
         {"location": "", "title": "Titleonly", "text": "Useful introduction."},
+        {
+            "location": "guide/nested/#worker",
+            "title": "İzmir worker runs",
+            "text": "Opening text. " * 32 + "İzmir and İstanbul: the pipeline runs fast.",
+        },
+        {
+            "location": "guide/nested/#settings",
+            "title": "🔧Settings",
+            "text": "Opening text. " * 32 + "Use 🔧Settings to configure the tool. " + "settings " * 800,
+        },
+        {
+            "location": "guide/nested/#widget",
+            "title": "Widget C++ [A]",
+            "text": "Cxx, [a] and <em>C++</em>",
+        },
+        {
+            "location": "guide/nested/#excerpt",
+            "title": "Wordboundary",
+            "text": "before " * 32 + "Wordboundary anchor " + "afterword " * 30,
+        },
+        {"location": "guide/repeated/", "title": "Repeated title", "text": "A mixedprobe overview of all details."},
+        {
+            "location": "guide/repeated/#repeated-title",
+            "title": "REPEATED TITLE",
+            "text": "duplicateprobe mixedprobe",
+        },
+        {"location": "guide/repeated/#first", "title": "First detail", "text": "The mixedprobe first detail."},
+        {"location": "guide/repeated/#second", "title": "Second detail", "text": "The mixedprobe second detail."},
     ]
+    index["docs"].extend(
+        {"location": f"guide/batch-{number}/", "title": f"Batchtoken {number:02}", "text": "Batchtoken examples."}
+        for number in range(22)
+    )
+    index["docs"].extend(
+        {
+            "location": f"guide/nested/#groupable-{number}",
+            "title": f"Groupable section {number:02}",
+            "text": "Groupable sections.",
+        }
+        for number in range(14)
+    )
+    index["docs"].extend(
+        {
+            "location": f"guide/media/#groupable-{number}",
+            "title": f"Groupable media {number:02}",
+            "text": "Groupable media.",
+        }
+        for number in range(2)
+    )
     index_file.write_text(json.dumps(index))
     yield from serve_site(tmp_path)
 
@@ -867,14 +918,18 @@ def test_search_result_is_one_link_with_matching_context(page, prefixed_search_s
     query = page.locator("#mkdocs-search-query")
     results = page.locator("#mkdocs-search-results")
     query.fill("needle Alpha")
+    parent = results.get_by_role("link", name="Nested Guide", exact=True)
     link = results.get_by_role("link", name="Needle and Alpha", exact=True)
     expect(link).to_be_visible()
-    expect(link.locator("h3 mark")).to_have_text(["Needle", "Alpha"])
+    expect(parent.locator("h3")).to_have_text("Nested Guide")
+    expect(link.locator("h4 mark")).to_have_text(["Needle", "Alpha"])
     expect(link.locator("p mark")).to_have_text(["Needle", "ALPHA"])
     expect(link.locator("p")).to_contain_text("<em>ALPHA</em>")
     expect(link.locator("em")).to_have_count(0)
     assert "Opening text. " * 10 not in link.inner_text()
+    assert parent.evaluate("(a) => a.href").endswith("/handbook/guide/nested/")
     assert link.evaluate("(a) => a.href").endswith("/handbook/guide/nested/#fragment-target")
+    expect(results.locator("summary")).to_have_count(0)
     assert results.evaluate("(el) => el.scrollWidth <= el.clientWidth")
     assert link.evaluate("""(a) => {
         const box = a.getBoundingClientRect();
@@ -883,10 +938,197 @@ def test_search_result_is_one_link_with_matching_context(page, prefixed_search_s
     link.hover()
     assert link.evaluate("(a) => getComputedStyle(a).backgroundColor") != "rgba(0, 0, 0, 0)"
     query.press("Tab")
+    expect(parent).to_be_focused()
+    parent.press("Tab")
     expect(link).to_be_focused()
     assert link.evaluate("(a) => getComputedStyle(a).outlineStyle") != "none"
     link.press("Enter")
     expect(page).to_have_url(f"{prefixed_search_site}/handbook/guide/nested/#fragment-target")
+
+
+def test_search_highlights_stemmed_words_in_context(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    query.fill("running")
+    link = results.get_by_role("link", name="İzmir worker runs", exact=True)
+    expect(link.locator("h4 mark")).to_have_text("runs")
+    excerpt = link.locator("p")
+    expect(excerpt).to_contain_text("İzmir and İstanbul: the pipeline runs fast.")
+    expect(excerpt.locator("mark")).to_have_text("runs")
+
+    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
+    query.fill("running ")
+    expect(excerpt).to_contain_text("İzmir and İstanbul: the pipeline runs fast.")
+    expect(link.locator("mark")).to_have_count(0)
+
+
+def test_search_highlights_without_array_at(page, prefixed_search_site):
+    def remove_array_at_from_worker(route):
+        response = route.fetch()
+        route.fulfill(response=response, body="delete Array.prototype.at;\n" + response.text())
+
+    page.context.route("**/search/worker.js", remove_array_at_from_worker)
+    page.add_init_script("delete Array.prototype.at")
+    with page.expect_worker() as worker:
+        page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("Titleonly")
+    link = page.locator("#mkdocs-search-results").get_by_role("link", name="Titleonly", exact=True)
+    expect(link.locator("h3 mark")).to_have_text("Titleonly")
+    assert worker.value.evaluate("typeof Array.prototype.at") == "undefined"
+
+
+def test_stock_search_worker_keeps_literal_highlights_and_warns_once(page, prefixed_search_site):
+    stock_worker = files("mkdocs.contrib.search").joinpath("templates", "search", "worker.js").read_text(encoding="utf-8")
+    page.context.route(
+        "**/search/worker.js",
+        lambda route: route.fulfill(content_type="text/javascript", body=stock_worker),
+    )
+    warnings = []
+    page.on("console", lambda message: warnings.append(message.text) if message.type == "warning" else None)
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    query.fill("needle Alpha")
+    result = results.get_by_role("link", name="Needle and Alpha", exact=True)
+    expect(result.locator("h4 mark")).to_have_text(["Needle", "Alpha"])
+    excerpt = result.locator("p")
+    expect(excerpt).to_contain_text("A late Needle and <em>ALPHA</em> match.")
+    expect(excerpt.locator("mark")).to_have_text(["Needle", "ALPHA"])
+
+    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
+    query.fill("needle")
+    expect(excerpt).to_contain_text("A late Needle and <em>ALPHA</em> match.")
+    expect(result.locator("mark")).to_have_count(0)
+    assert sum("Pixel Lab search worker returned results without highlight data" in warning for warning in warnings) == 1
+
+
+def test_search_sends_bounded_excerpts_and_highlights_trimmed_words(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.evaluate("""() => {
+        const render = window.displayResults;
+        window.displayResults = (results) => {
+            window.searchResultsPayload = results;
+            render(results);
+        };
+    }""")
+    page.locator("#mkdocs-search-query").fill("settings")
+    result = page.get_by_role("link", name="🔧Settings", exact=True)
+    expect(result.locator("h4 mark")).to_have_text("Settings")
+    excerpt = result.locator("p")
+    expect(excerpt).to_contain_text("Use 🔧Settings to configure the tool.")
+    expect(excerpt.locator("mark").first).to_have_text("Settings")
+
+    payload = page.evaluate("window.searchResultsPayload[0]")
+    assert "text" not in payload
+    summary_units = len(payload["summary"].encode("utf-16-le")) // 2
+    assert summary_units <= 202
+    ranges = payload["highlights"]["summary"]
+    assert 1 < len(ranges) < 25
+    assert all(0 <= start < end <= summary_units for start, end in ranges)
+    assert payload["pageTitle"] == "Nested Guide"
+
+
+def test_search_excerpt_uses_word_boundaries(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("wordboundary")
+    result = page.get_by_role("link", name="Wordboundary", exact=True)
+    excerpt = result.locator("p")
+    expect(excerpt.locator("mark")).to_have_text("Wordboundary")
+    summary = excerpt.inner_text()
+    assert summary.startswith("…before ")
+    assert summary.endswith(" afterword…")
+    assert len(summary) <= 202
+
+
+def test_search_loads_results_in_batches_and_focuses_new_results(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    toggle = page.get_by_role("button", name="SEARCH", exact=True)
+    toggle.click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    links = results.get_by_role("link")
+    more = results.get_by_role("button", name="Show more results")
+    query.fill("batchtoken")
+    expect(links).to_have_count(10)
+    more.press("Enter")
+    expect(links).to_have_count(20)
+    expect(links.nth(10)).to_be_focused()
+    more.press("Enter")
+    expect(links).to_have_count(22)
+    expect(links.nth(20)).to_be_focused()
+    expect(more).to_have_count(0)
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+
+    query.fill("Titleonly")
+    expect(links).to_have_count(1)
+    expect(links.first).to_have_accessible_name("Titleonly")
+    expect(more).to_have_count(0)
+
+
+def test_search_displays_page_titles_and_expands_extra_sections(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("groupable")
+    results = page.locator("#mkdocs-search-results")
+    pages = results.locator(".search-page")
+    expect(pages).to_have_count(2)
+    nested = pages.filter(has=page.get_by_role("heading", name="Nested Guide", level=3))
+    links = nested.locator(".search-page__sections").get_by_role("link")
+    expect(links).to_have_count(1)
+    parent = nested.get_by_role("link", name="Nested Guide", exact=True)
+    assert parent.evaluate("(a) => a.href").endswith("/handbook/guide/nested/")
+    assert links.first.evaluate("(a) => a.href").startswith(f"{prefixed_search_site}/handbook/guide/nested/#groupable-")
+    expect(results.get_by_role("link")).to_have_count(4)
+
+    media = pages.filter(has=page.get_by_role("heading", name="Media Guide", level=3))
+    media_sections = media.locator(".search-page__sections").get_by_role("link")
+    expect(media_sections).to_have_count(1)
+    media.get_by_text("Show 1 more section", exact=True).press("Enter")
+    expect(media_sections).to_have_count(2)
+
+    summary = nested.get_by_text("Show 13 more sections", exact=True)
+    summary.press("Enter")
+    expect(links).to_have_count(11)
+    more = nested.get_by_role("button", name="Show more results")
+    assert results.evaluate("""(list) => {
+        const left = list.getBoundingClientRect().left + list.clientLeft;
+        const right = left + list.clientWidth;
+        return [...list.querySelectorAll("article a, summary, button")].every(row => {
+            if (!row.getClientRects().length) return true;
+            const box = row.getBoundingClientRect();
+            return Math.abs(box.left - left) < 1 && Math.abs(box.right - right) < 1;
+        });
+    }""")
+    more.press("Enter")
+    expect(links).to_have_count(14)
+    expect(links.nth(11)).to_be_focused()
+    expect(more).to_have_count(0)
+
+
+def test_search_uses_page_heading_for_a_matching_section_with_the_same_title(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    parent = results.get_by_role("link", name="Repeated title", exact=True)
+    query.fill("duplicateprobe")
+    expect(parent.locator("h3")).to_have_text("Repeated title")
+    expect(parent.locator("p mark")).to_have_text("duplicateprobe")
+    assert parent.evaluate("(link) => link.href").endswith("/handbook/guide/repeated/")
+    expect(results.locator("h4, summary")).to_have_count(0)
+
+    query.fill("mixedprobe")
+    expect(parent.locator("p")).to_have_text("duplicateprobe mixedprobe")
+    expect(parent.locator("p mark")).to_have_text("mixedprobe")
+    expect(results.locator("h4")).to_have_count(0)
+    results.get_by_text("Show 2 more sections", exact=True).press("Enter")
+    expect(results.locator("h4")).to_have_text(["First detail", "Second detail"])
 
 
 def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_search_site):
@@ -907,22 +1149,17 @@ def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_se
 def test_search_matches_punctuation_literally_and_can_disable_marks(page, prefixed_search_site):
     page.goto(f"{prefixed_search_site}/handbook/")
     page.get_by_role("button", name="SEARCH", exact=True).click()
-    page.locator("#mkdocs-search-query").fill("needle")
+    query = page.locator("#mkdocs-search-query")
+    query.fill("widget C++ [a]")
     results = page.locator("#mkdocs-search-results")
-    expect(results.locator("mark").first).to_have_text("Needle")
-    render = """(enabled) => {
-        // Feed the stock worker's result shape directly; Lunr has its own query grammar.
-        document.querySelector("#mkdocs-search-query").value = "C++ [a]";
-        document.querySelector("#mkdocs-search-results").dataset.highlightTerms = String(enabled);
-        window.displayResults([{title: "C++ [A]", location: "", text: "Cxx, [a] and <em>C++</em>"}]);
-    }"""
-    page.evaluate(render, True)
-    expect(results.locator("mark")).to_have_text(["C++", "[A]", "[a]", "C++"])
+    expect(results.locator("mark")).to_have_text(["Widget", "C++", "[A]", "[a]", "C++"])
     expect(results.locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
     expect(results.locator("em")).to_have_count(0)
-    page.evaluate(render, False)
+
+    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
+    query.fill("widget C++ [a] ")
+    expect(results.get_by_role("link", name="Widget C++ [A]").locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
     expect(results.locator("mark")).to_have_count(0)
-    expect(results.get_by_role("link", name="C++ [A]").locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
 
 
 def test_search_updates_when_the_query_changes_without_keypresses(page, site_url: str) -> None:
@@ -931,12 +1168,13 @@ def test_search_updates_when_the_query_changes_without_keypresses(page, site_url
     query = page.locator("#mkdocs-search-query")
     results = page.locator("#mkdocs-search-results")
     expect(query).to_have_value("nested")
-    expect(results.get_by_role("link", name="Nested page", exact=True)).to_be_visible()
+    nested_result = results.get_by_role("link", name="Overview", exact=True)
+    expect(nested_result).to_be_visible()
 
     # fill() fires input without key events, like a paste from the context menu.
     query.fill("pipeline")
     expect(results.get_by_role("link", name="Pipeline diagram", exact=True)).to_be_visible()
-    expect(results.get_by_role("link", name="Nested page", exact=True)).to_have_count(0)
+    expect(nested_result).to_have_count(0)
 
     query.clear()
     expect(results).to_be_empty()

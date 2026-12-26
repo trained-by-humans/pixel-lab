@@ -30,10 +30,17 @@ closing, then click or focus the input to start searching. Leaving an inactive
 preview closes it. Escape dismisses active search and returns focus to the
 button.
 
-Each result is one link. Click its title or excerpt, or press Tab and Enter.
-The excerpt shows the first matching term in context. When only the title matches,
-it shows the beginning of the section instead. Highlights are limited to search
-results, not the destination page.
+Each result starts with a link to the page. A matching section's heading and
+excerpt link directly to that section. If the top matching section repeats the
+page title, its excerpt appears under the page link. Select **Show more sections**
+for additional section matches, or **Show more results** to load the next ten
+pages. Use Tab and Enter to follow links and expand results.
+
+The excerpt shows the first matching term in context, including word forms that
+MkDocs matches through stemming. Excerpts are up to 200 characters and end at a
+nearby word boundary when possible. Prebuilt indexes without match positions use
+literal query terms. When only the title matches, the excerpt shows the beginning
+of the section.
 
 Try the Search button on this website: search for `tabs`, `palette`, or
 `repository`.

@@ -155,6 +155,8 @@ span.header-btn__icon--search {
   transform: translate(var(--button-hit-offset, 0px), var(--button-hit-offset, 0px));
 }
 .search-panel {
+  --search-inset: 14px;
+  --search-text-gap: 6px;
   background: var(--surface);
   border: 2px solid var(--border);
   box-shadow: var(--content-shadow) var(--content-shadow) 0 var(--shadow);
@@ -179,7 +181,7 @@ span.header-btn__icon--search {
   position: absolute;
   right: -2px;
 }
-.search-panel__controls { padding: 14px; }
+.search-panel__controls { padding: var(--search-inset); }
 .search-shell.is-preview .search-panel,
 .search-shell.is-open .search-panel {
   opacity: 1;
@@ -201,15 +203,44 @@ span.header-btn__icon--search {
 }
 .search-input:focus { background: var(--input-focus-background); outline: 3px solid var(--accent); outline-offset: 2px; }
 .search-results:empty { display: none; }
-.search-results { border-top: 2px solid var(--border); margin: 0; max-height: min(50vh, 24rem); overflow-y: auto; padding: 0 14px 14px; }
-.search-results article { border-bottom: 1px solid var(--subtle-border); }
-.search-results article > a { display: block; padding: 12px 4px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
-.search-results article > a:hover { background: var(--surface2); }
-.search-results article > a:focus-visible { outline: 2px solid var(--accent-dark); outline-offset: -2px; }
+.search-results { border-top: 2px solid var(--border); margin: 0; max-height: min(50vh, 24rem); overflow-y: auto; }
+.search-page + .search-page { border-top: 1px solid var(--subtle-border); }
+.search-page a { display: block; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .search-results mark { background: var(--highlight); color: var(--strong-text); }
-.search-results article:last-child { border-bottom: 0; }
-.search-results h3 { color: var(--accent-dark); font: 700 12px "IBM Plex Mono", monospace; margin: 0 0 4px; text-transform: uppercase; }
+.search-page h3 { color: var(--strong-text); font: 700 15px "IBM Plex Mono", monospace; margin: 0; }
+.search-page h4 { color: var(--accent-dark); font: 700 12px "IBM Plex Mono", monospace; margin: 0; text-transform: uppercase; }
+.search-page :is(h3, h4) + p { margin-top: var(--search-text-gap); }
 .search-results p { color: var(--muted); font-size: 12px; margin: 0; max-width: none; }
+.search-results > p { padding: 8px var(--search-inset); }
+.search-results .search-page__more { border: 0; box-shadow: none; margin: 0; max-width: none; padding: 0; }
+.search-results .search-page__more > summary {
+  border: 0;
+  color: var(--strong-text);
+  margin: 0;
+}
+.search-results__more {
+  border: 0;
+  color: var(--strong-text);
+  cursor: pointer;
+  display: block;
+  font: 700 11px "IBM Plex Mono", monospace;
+  text-align: start;
+  width: 100%;
+}
+.search-results > .search-results__more { border-top: 1px solid var(--subtle-border); }
+.search-page a, .search-results__more, .search-results .search-page__more > summary {
+  background: transparent;
+  padding: 8px var(--search-inset);
+}
+.search-page > a:not(:last-child) { padding-block-end: calc(var(--search-text-gap) / 2); }
+.search-page__sections > a:first-child { padding-block-start: calc(var(--search-text-gap) / 2); }
+.search-page a:hover, .search-results__more:hover, .search-results .search-page__more > summary:hover {
+  background: var(--surface2);
+}
+.search-page a:focus-visible, .search-results__more:focus-visible, .search-page__more > summary:focus-visible {
+  outline: 2px solid var(--accent-dark);
+  outline-offset: -2px;
+}
 
 .site-switcher { position: relative; }
 /* Keep this bridge outside the scrollable panel so it cannot be clipped. */
