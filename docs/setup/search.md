@@ -31,9 +31,10 @@ preview closes it. Escape dismisses active search and returns focus to the
 button.
 
 Each result is one link. Click its title or excerpt, or press Tab and Enter.
-The excerpt shows the first matching term in context. When only the title matches,
-it shows the beginning of the section instead. Highlights are limited to search
-results, not the destination page.
+The excerpt shows the first matching term in context, including word forms that
+MkDocs matches through stemming. Prebuilt indexes without match positions use
+literal query terms. When only the title matches, the excerpt shows the beginning
+of the section. Highlights appear in the search results.
 
 Try the Search button on this website: search for `tabs`, `palette`, or
 `repository`.

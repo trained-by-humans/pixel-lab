@@ -854,6 +854,11 @@ def prefixed_search_site(site_dir, tmp_path):
             "text": "Opening text. " * 32 + "A late Needle and <em>ALPHA</em> match.",
         },
         {"location": "", "title": "Titleonly", "text": "Useful introduction."},
+        {
+            "location": "guide/nested/#worker",
+            "title": "Worker runs",
+            "text": "Opening text. " * 32 + "The worker runs in the background.",
+        },
     ]
     index_file.write_text(json.dumps(index))
     yield from serve_site(tmp_path)
@@ -887,6 +892,24 @@ def test_search_result_is_one_link_with_matching_context(page, prefixed_search_s
     assert link.evaluate("(a) => getComputedStyle(a).outlineStyle") != "none"
     link.press("Enter")
     expect(page).to_have_url(f"{prefixed_search_site}/handbook/guide/nested/#fragment-target")
+
+
+def test_search_highlights_stemmed_words_in_context(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    query.fill("running")
+    link = results.get_by_role("link", name="Worker runs", exact=True)
+    expect(link.locator("h3 mark")).to_have_text("runs")
+    excerpt = link.locator("p")
+    expect(excerpt).to_contain_text("The worker runs in the background.")
+    expect(excerpt.locator("mark")).to_have_text("runs")
+
+    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
+    query.fill("running ")
+    expect(excerpt).to_contain_text("The worker runs in the background.")
+    expect(link.locator("mark")).to_have_count(0)
 
 
 def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_search_site):

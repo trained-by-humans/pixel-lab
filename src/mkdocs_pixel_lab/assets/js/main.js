@@ -108,17 +108,38 @@ document.addEventListener("DOMContentLoaded", () => {
           searchInput.removeEventListener("keyup", doSearch);
         }
       };
-      const appendMatches = (element, text, pattern) => {
-        if (!pattern || searchResults.dataset.highlightTerms === "false") {
-          element.textContent = text;
+      const appendMatches = (element, text, pattern, positions, start = 0) => {
+        if (searchResults.dataset.highlightTerms === "false") {
+          element.append(text);
           return;
         }
+        const ranges = Array.from(text.matchAll(pattern), (match) => [match.index, match.index + match[0].length]);
+        for (const [position, length] of positions) {
+          const left = Math.max(0, position - start);
+          const right = Math.min(text.length, position + length - start);
+          if (left >= right) continue;
+          // Keep punctuation outside the mark when Lunr indexed the surrounding token.
+          const token = text.slice(left, right);
+          const from = left + (token.match(/^\p{P}+/u)?.[0].length ?? 0);
+          const to = right - (token.match(/\p{P}+$/u)?.[0].length ?? 0);
+          if (from < to) ranges.push([from, to]);
+        }
+        ranges.sort(([a], [b]) => a - b);
+        const merged = [];
+        for (const range of ranges) {
+          const previous = merged.at(-1);
+          if (previous && range[0] < previous[1]) {
+            previous[1] = Math.max(previous[1], range[1]);
+          } else {
+            merged.push(range);
+          }
+        }
         let offset = 0;
-        for (const match of text.matchAll(pattern)) {
+        for (const [from, to] of merged) {
           const mark = document.createElement("mark");
-          mark.textContent = match[0];
-          element.append(text.slice(offset, match.index), mark);
-          offset = match.index + match[0].length;
+          mark.textContent = text.slice(from, to);
+          element.append(text.slice(offset, from), mark);
+          offset = to;
         }
         element.append(text.slice(offset));
       };
@@ -141,15 +162,23 @@ document.addEventListener("DOMContentLoaded", () => {
           link.href = window.joinUrl(window.base_url, result.location);
           link.setAttribute("aria-label", result.title);
           const title = document.createElement("h3");
-          appendMatches(title, result.title, pattern);
+          const positions = result.query?.trim() === query ? result.positions : undefined;
+          appendMatches(title, result.title, pattern, positions?.title ?? []);
 
-          // The stock worker returns the full text alongside its 200-character summary.
           const text = result.text || result.summary || "";
-          const start = Math.max(0, text.search(pattern) - 48);
+          const textPositions = positions?.text ?? [];
+          const firstMatch = textPositions.length
+            ? textPositions.reduce((first, [position]) => Math.min(first, position), text.length)
+            : text.search(pattern);
+          const start = Math.max(0, firstMatch - 48);
           const end = Math.min(start + 200, text.length);
-          const excerpt = (start ? "…" : "") + text.slice(start, end).trim() + (end < text.length ? "…" : "");
+          const passage = text.slice(start, end);
+          const trimmedStart = passage.trimStart();
           const description = document.createElement("p");
-          appendMatches(description, excerpt, pattern);
+          if (start) description.append("…");
+          appendMatches(description, trimmedStart.trimEnd(), pattern, textPositions,
+            start + passage.length - trimmedStart.length);
+          if (end < text.length) description.append("…");
           link.append(title, description);
           article.append(link);
           cards.append(article);
