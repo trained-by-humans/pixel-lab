@@ -84,6 +84,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // MkDocs 1.6 binds keyup when the index is ready, which can happen before or after this runs.
       let searchReady = typeof window.min_search_length === "number";
       let searchEdited = false;
+      let warnedAboutWorkerFormat = false;
       let searchTimer;
       const scheduleSearch = () => {
         window.clearTimeout(searchTimer);
@@ -108,19 +109,30 @@ document.addEventListener("DOMContentLoaded", () => {
           searchInput.removeEventListener("keyup", doSearch);
         }
       };
-      const appendMatches = (element, text, pattern) => {
-        if (!pattern || searchResults.dataset.highlightTerms === "false") {
-          element.textContent = text;
-          return;
-        }
+      const appendMatches = (element, text, ranges) => {
         let offset = 0;
-        for (const match of text.matchAll(pattern)) {
+        for (const [from, to] of ranges) {
           const mark = document.createElement("mark");
-          mark.textContent = match[0];
-          element.append(text.slice(offset, match.index), mark);
-          offset = match.index + match[0].length;
+          mark.textContent = text.slice(from, to);
+          element.append(text.slice(offset, from), mark);
+          offset = to;
         }
         element.append(text.slice(offset));
+      };
+      const literalResult = (result, pattern) => {
+        const text = result.text || result.summary || "";
+        const start = Math.max(0, text.search(pattern) - 48);
+        const end = Math.min(start + 200, text.length);
+        const prefix = start ? "…" : "";
+        const excerpt = text.slice(start, end).trim();
+        const ranges = (value, offset = 0) => Array.from(value.matchAll(pattern), (match) => {
+          const from = match.index + offset;
+          return [from, from + match[0].length];
+        });
+        return {
+          summary: prefix + excerpt + (end < text.length ? "…" : ""),
+          highlights: { title: ranges(result.title), summary: ranges(excerpt, prefix.length) },
+        };
       };
       window.displayResults = (results) => {
         // A worker response can arrive after the query has been cleared.
@@ -131,25 +143,36 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
 
-        const terms = [...new Set(query.split(/\s+/))].sort((a, b) => b.length - a.length);
-        const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-        const pattern = new RegExp(escaped.join("|"), "giu");
+        const highlight = searchResults.dataset.highlightTerms !== "false";
         const cards = document.createDocumentFragment();
+        let literalPattern;
         for (const result of results) {
+          let { summary, highlights } = result;
+          if (typeof result.query !== "string" || typeof summary !== "string"
+              || !Array.isArray(highlights?.title) || !Array.isArray(highlights?.summary)) {
+            if (!warnedAboutWorkerFormat) {
+              console.warn("Pixel Lab search worker returned results without highlight data. Using literal query matching.");
+              warnedAboutWorkerFormat = true;
+            }
+            if (!literalPattern) {
+              const terms = [...new Set(query.split(/\s+/))].sort((a, b) => b.length - a.length);
+              const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+              literalPattern = new RegExp(escaped.join("|"), "giu");
+            }
+            ({ summary, highlights } = literalResult(result, literalPattern));
+          } else if (result.query !== query) {
+            highlights = undefined;
+          }
+          if (!highlight) highlights = undefined;
+
           const article = document.createElement("article");
           const link = document.createElement("a");
           link.href = window.joinUrl(window.base_url, result.location);
           link.setAttribute("aria-label", result.title);
           const title = document.createElement("h3");
-          appendMatches(title, result.title, pattern);
-
-          // The stock worker returns the full text alongside its 200-character summary.
-          const text = result.text || result.summary || "";
-          const start = Math.max(0, text.search(pattern) - 48);
-          const end = Math.min(start + 200, text.length);
-          const excerpt = (start ? "…" : "") + text.slice(start, end).trim() + (end < text.length ? "…" : "");
+          appendMatches(title, result.title, highlights?.title ?? []);
           const description = document.createElement("p");
-          appendMatches(description, excerpt, pattern);
+          appendMatches(description, summary, highlights?.summary ?? []);
           link.append(title, description);
           article.append(link);
           cards.append(article);
