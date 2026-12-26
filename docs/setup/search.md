@@ -31,10 +31,15 @@ preview closes it. Escape dismisses active search and returns focus to the
 button.
 
 Each result is one link. Click its title or excerpt, or press Tab and Enter.
+Select **Show more results** to load the next ten entries. Pages with three or
+more hits are grouped. Expand the remaining matches beneath the two highest-ranked
+links from that page.
+
 The excerpt shows the first matching term in context, including word forms that
-MkDocs matches through stemming. Prebuilt indexes without match positions use
+MkDocs matches through stemming. Excerpts are up to 200 characters and end at a
+nearby word boundary when possible. Prebuilt indexes without match positions use
 literal query terms. When only the title matches, the excerpt shows the beginning
-of the section. Highlights appear in the search results.
+of the section.
 
 Try the Search button on this website: search for `tabs`, `palette`, or
 `repository`.

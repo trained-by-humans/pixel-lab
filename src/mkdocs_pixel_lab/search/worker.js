@@ -1,6 +1,7 @@
 // This replaces MkDocs' worker while keeping its search client and index format.
 (() => {
   const inWorker = typeof importScripts === "function";
+  if (inWorker) importScripts("../assets/js/search-excerpts.js");
   const documents = new Map();
   const fields = ["title", "text"];
   let index;
@@ -117,7 +118,7 @@
   }
 
   const highlightRanges = (text, pattern, positions, offset = 0) => {
-    const ranges = Array.from(text.matchAll(pattern), (match) => [match.index, match.index + match[0].length]);
+    const ranges = globalThis.pixelLabSearchExcerpts.literalRanges(text, pattern);
     for (const [position, length] of positions) {
       const from = Math.max(0, position - offset);
       const to = Math.min(text.length, position + length - offset);
@@ -139,9 +140,8 @@
   const search = (query) => {
     const trimmedQuery = query.trim();
     if (!trimmedQuery) return [];
-    const terms = [...new Set(trimmedQuery.split(/\s+/))].sort((a, b) => b.length - a.length);
-    const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    const pattern = new RegExp(escaped.join("|"), "giu");
+    const { excerpt, literalPattern } = globalThis.pixelLabSearchExcerpts;
+    const pattern = literalPattern(trimmedQuery);
     return index.search(query).map(({ ref, matchData }) => {
       const { title, text, location } = documents.get(ref);
       const matchedTerms = Object.values(matchData.metadata);
@@ -152,22 +152,15 @@
       }
       if (firstMatch === text.length) firstMatch = text.search(pattern);
 
-      const start = Math.max(0, firstMatch - 48);
-      const end = Math.min(start + 200, text.length);
-      const passage = text.slice(start, end);
-      const trimmedStart = passage.trimStart();
-      const excerpt = trimmedStart.trimEnd();
-      const excerptOffset = start + passage.length - trimmedStart.length;
-      const prefix = start ? "…" : "";
-      const suffix = end < text.length ? "…" : "";
-      const excerptRanges = highlightRanges(excerpt, pattern, matchPositions(matchedTerms, "text"), excerptOffset);
+      const preview = excerpt(text, firstMatch);
+      const excerptRanges = highlightRanges(preview.text, pattern, matchPositions(matchedTerms, "text"), preview.offset);
       return {
         location,
         title,
-        summary: prefix + excerpt + suffix,
+        summary: preview.prefix + preview.text + preview.suffix,
         highlights: {
           title: highlightRanges(title, pattern, matchPositions(matchedTerms, "title")),
-          summary: excerptRanges.map(([from, to]) => [from + prefix.length, to + prefix.length]),
+          summary: excerptRanges.map(([from, to]) => [from + preview.prefix.length, to + preview.prefix.length]),
         },
         query: trimmedQuery,
       };

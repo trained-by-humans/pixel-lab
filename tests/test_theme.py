@@ -870,7 +870,32 @@ def prefixed_search_site(site_dir, tmp_path):
             "title": "Widget C++ [A]",
             "text": "Cxx, [a] and <em>C++</em>",
         },
+        {
+            "location": "guide/nested/#excerpt",
+            "title": "Wordboundary",
+            "text": "before " * 32 + "Wordboundary anchor " + "afterword " * 30,
+        },
     ]
+    index["docs"].extend(
+        {"location": f"guide/batch-{number}/", "title": f"Batchtoken {number:02}", "text": "Batchtoken examples."}
+        for number in range(22)
+    )
+    index["docs"].extend(
+        {
+            "location": f"guide/nested/#groupable-{number}",
+            "title": f"Groupable section {number:02}",
+            "text": "Groupable sections.",
+        }
+        for number in range(14)
+    )
+    index["docs"].extend(
+        {
+            "location": f"guide/media/#groupable-{number}",
+            "title": f"Groupable media {number:02}",
+            "text": "Groupable media.",
+        }
+        for number in range(2)
+    )
     index_file.write_text(json.dumps(index))
     yield from serve_site(tmp_path)
 
@@ -991,6 +1016,66 @@ def test_search_sends_bounded_excerpts_and_highlights_trimmed_words(page, prefix
     assert all(0 <= start < end <= summary_units for start, end in ranges)
 
 
+def test_search_excerpt_uses_word_boundaries(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("wordboundary")
+    result = page.get_by_role("link", name="Wordboundary", exact=True)
+    excerpt = result.locator("p")
+    expect(excerpt.locator("mark")).to_have_text("Wordboundary")
+    summary = excerpt.inner_text()
+    assert summary.startswith("…before ")
+    assert summary.endswith(" afterword…")
+    assert len(summary) <= 202
+
+
+def test_search_loads_results_in_batches_and_focuses_new_results(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    toggle = page.get_by_role("button", name="SEARCH", exact=True)
+    toggle.click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    links = results.get_by_role("link")
+    more = results.get_by_role("button", name="Show more results")
+    query.fill("batchtoken")
+    expect(links).to_have_count(10)
+    more.press("Enter")
+    expect(links).to_have_count(20)
+    expect(links.nth(10)).to_be_focused()
+    more.press("Enter")
+    expect(links).to_have_count(22)
+    expect(links.nth(20)).to_be_focused()
+    expect(more).to_have_count(0)
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+
+    query.fill("Titleonly")
+    expect(links).to_have_count(1)
+    expect(links.first).to_have_accessible_name("Titleonly")
+    expect(more).to_have_count(0)
+
+
+def test_search_groups_sections_and_batches_expanded_results(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("groupable")
+    results = page.locator("#mkdocs-search-results")
+    group = results.locator(".search-result-group")
+    links = group.get_by_role("link")
+    expect(group).to_have_count(1)
+    expect(links).to_have_count(2)
+    expect(results.get_by_role("link")).to_have_count(4)
+    hrefs = links.evaluate_all("(links) => links.map(link => link.pathname + link.hash)")
+    assert all(href.startswith("/handbook/guide/nested/#groupable-") for href in hrefs)
+    summary = group.get_by_text("12 more matches on this page", exact=True)
+    summary.press("Enter")
+    expect(links).to_have_count(12)
+    more = group.get_by_role("button", name="Show more results")
+    more.press("Enter")
+    expect(links).to_have_count(14)
+    expect(links.nth(12)).to_be_focused()
+    expect(more).to_have_count(0)
+
+
 def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_search_site):
     page.goto(f"{prefixed_search_site}/handbook/?q=needle")
     page.get_by_role("button", name="SEARCH", exact=True).click()
@@ -1028,12 +1113,13 @@ def test_search_updates_when_the_query_changes_without_keypresses(page, site_url
     query = page.locator("#mkdocs-search-query")
     results = page.locator("#mkdocs-search-results")
     expect(query).to_have_value("nested")
-    expect(results.get_by_role("link", name="Nested page", exact=True)).to_be_visible()
+    nested_result = results.get_by_role("link", name="Overview", exact=True)
+    expect(nested_result).to_be_visible()
 
     # fill() fires input without key events, like a paste from the context menu.
     query.fill("pipeline")
     expect(results.get_by_role("link", name="Pipeline diagram", exact=True)).to_be_visible()
-    expect(results.get_by_role("link", name="Nested page", exact=True)).to_have_count(0)
+    expect(nested_result).to_have_count(0)
 
     query.clear()
     expect(results).to_be_empty()
