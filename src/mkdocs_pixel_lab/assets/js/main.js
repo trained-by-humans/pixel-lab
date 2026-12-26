@@ -127,7 +127,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ranges.sort(([a], [b]) => a - b);
         const merged = [];
         for (const range of ranges) {
-          const previous = merged.at(-1);
+          const previous = merged[merged.length - 1];
           if (previous && range[0] < previous[1]) {
             previous[1] = Math.max(previous[1], range[1]);
           } else {

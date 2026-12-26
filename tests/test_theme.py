@@ -856,8 +856,8 @@ def prefixed_search_site(site_dir, tmp_path):
         {"location": "", "title": "Titleonly", "text": "Useful introduction."},
         {
             "location": "guide/nested/#worker",
-            "title": "Worker runs",
-            "text": "Opening text. " * 32 + "The worker runs in the background.",
+            "title": "İzmir worker runs",
+            "text": "Opening text. " * 32 + "İzmir and İstanbul: the pipeline runs fast.",
         },
     ]
     index_file.write_text(json.dumps(index))
@@ -900,16 +900,25 @@ def test_search_highlights_stemmed_words_in_context(page, prefixed_search_site):
     query = page.locator("#mkdocs-search-query")
     results = page.locator("#mkdocs-search-results")
     query.fill("running")
-    link = results.get_by_role("link", name="Worker runs", exact=True)
+    link = results.get_by_role("link", name="İzmir worker runs", exact=True)
     expect(link.locator("h3 mark")).to_have_text("runs")
     excerpt = link.locator("p")
-    expect(excerpt).to_contain_text("The worker runs in the background.")
+    expect(excerpt).to_contain_text("İzmir and İstanbul: the pipeline runs fast.")
     expect(excerpt.locator("mark")).to_have_text("runs")
 
     results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
     query.fill("running ")
-    expect(excerpt).to_contain_text("The worker runs in the background.")
+    expect(excerpt).to_contain_text("İzmir and İstanbul: the pipeline runs fast.")
     expect(link.locator("mark")).to_have_count(0)
+
+
+def test_search_highlights_without_array_at(page, prefixed_search_site):
+    page.add_init_script("delete Array.prototype.at")
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("Titleonly")
+    link = page.locator("#mkdocs-search-results").get_by_role("link", name="Titleonly", exact=True)
+    expect(link.locator("h3 mark")).to_have_text("Titleonly")
 
 
 def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_search_site):

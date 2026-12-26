@@ -20,6 +20,30 @@
     });
   };
 
+  const restoreOriginalPositions = (tokens, text, trimsLeadingSpace) => {
+    const source = trimsLeadingSpace ? text.trimStart() : text;
+    const skipped = text.length - source.length;
+    if (skipped === 0 && source.toLowerCase().length === source.length) return;
+
+    // Each lowercased UTF-16 code unit points back to the start of its original character.
+    const offsets = [];
+    let offset = skipped;
+    for (const character of source) {
+      const units = character.toLowerCase().length;
+      for (let unit = 0; unit < units; unit++) offsets.push(offset);
+      offset += character.length;
+    }
+    for (const token of tokens) {
+      if (!token.metadata.position) continue;
+      const [start, length] = token.metadata.position;
+      const from = offsets[start];
+      const last = offsets[start + length - 1];
+      if (from === undefined || last === undefined) continue;
+      const end = last + (text.codePointAt(last) > 0xffff ? 2 : 1);
+      token.metadata.position = [from, end - from];
+    }
+  };
+
   const init = async () => {
     const response = await fetch(assetUrl("search_index.json"));
     if (!response.ok) throw new Error("Could not load the MkDocs search index.");
@@ -44,6 +68,16 @@
       }
       this.ref("location");
       for (const field of fields) this.field(field);
+      const tokenizer = this.tokenizer;
+      // The Japanese and Chinese tokenizers also trim preceding whitespace before measuring.
+      const trimsLeadingSpace = tokenizer === lunr.ja?.tokenizer || tokenizer === lunr.zh?.tokenizer;
+      if (tokenizer === lunr.tokenizer || trimsLeadingSpace) {
+        this.tokenizer = (value, metadata) => {
+          const tokens = tokenizer.call(this, value, metadata);
+          if (typeof value === "string") restoreOriginalPositions(tokens, value, trimsLeadingSpace);
+          return tokens;
+        };
+      }
       this.metadataWhitelist = ["position"];
       for (const entry of data.docs) this.add(entry);
     });
