@@ -131,27 +131,22 @@ document.addEventListener("DOMContentLoaded", () => {
           },
         };
       };
-      const visibleMatchesPerPage = 2;
       const groupResults = (results) => {
         const pages = new Map();
-        const entries = results.map((result) => {
+        for (const result of results) {
           const href = window.joinUrl(window.base_url, result.location);
-          const [page] = href.split("#", 1);
-          const entry = { result, href, page };
-          if (!pages.has(page)) pages.set(page, []);
-          pages.get(page).push(entry);
-          return entry;
-        });
-        const groups = [];
-        for (const entry of entries) {
-          const page = pages.get(entry.page);
-          if (page.length <= visibleMatchesPerPage) {
-            groups.push([entry]);
-          } else if (page[0] === entry) {
-            groups.push(page);
+          const [pageHref] = href.split("#", 1);
+          if (!pages.has(pageHref)) pages.set(pageHref, { href: pageHref, sections: [] });
+          const page = pages.get(pageHref);
+          const entry = { result, href };
+          if (href === pageHref) {
+            page.match ??= entry;
+          } else {
+            page.title ??= result.pageTitle;
+            page.sections.push(entry);
           }
         }
-        return groups;
+        return [...pages.values()];
       };
       const renderBatches = (container, items, renderItem) => {
         const more = document.createElement("button");
@@ -176,28 +171,34 @@ document.addEventListener("DOMContentLoaded", () => {
         more.addEventListener("click", appendBatch);
         appendBatch();
       };
-      const renderGroup = (group, renderResult) => {
-        if (group.length === 1) return renderResult(group[0]);
-
-        const section = document.createElement("div");
-        section.className = "search-result-group";
-        section.append(...group.slice(0, visibleMatchesPerPage).map(renderResult));
-
+      const renderLink = (href, label, heading, ranges = [], excerpt = "", excerptRanges = []) => {
+        const link = document.createElement("a");
+        link.href = href;
+        link.setAttribute("aria-label", label);
+        const title = document.createElement(heading);
+        appendMatches(title, label, ranges);
+        link.append(title);
+        if (excerpt) {
+          const description = document.createElement("p");
+          appendMatches(description, excerpt, excerptRanges);
+          link.append(description);
+        }
+        return link;
+      };
+      const renderMoreSections = (sections, renderSection) => {
         const details = document.createElement("details");
-        details.className = "search-result-group__more";
+        details.className = "search-page__more";
         const summary = document.createElement("summary");
-        const count = group.length - visibleMatchesPerPage;
-        summary.textContent = `${count} more ${count === 1 ? "match" : "matches"} on this page`;
+        summary.textContent = `Show ${sections.length} more ${sections.length === 1 ? "section" : "sections"}`;
         details.append(summary);
-        section.append(details);
-        details.addEventListener("toggle", function openGroup() {
+        details.addEventListener("toggle", function expandSections() {
           if (!details.open) return;
-          details.removeEventListener("toggle", openGroup);
+          details.removeEventListener("toggle", expandSections);
           const remaining = document.createElement("div");
           details.append(remaining);
-          renderBatches(remaining, group.slice(visibleMatchesPerPage), renderResult);
+          renderBatches(remaining, sections, renderSection);
         });
-        return section;
+        return details;
       };
       window.displayResults = (results) => {
         // A worker response can arrive after the query has been cleared.
@@ -210,7 +211,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const highlight = searchResults.dataset.highlightTerms !== "false";
         let pattern;
-        const renderResult = ({ result, href }) => {
+        const renderResult = ({ result, href }, heading, includeExcerpt = true) => {
           let { summary, highlights } = result;
           if (typeof result.query !== "string" || typeof summary !== "string"
               || !Array.isArray(highlights?.title) || !Array.isArray(highlights?.summary)) {
@@ -224,21 +225,36 @@ document.addEventListener("DOMContentLoaded", () => {
             highlights = undefined;
           }
           if (!highlight) highlights = undefined;
-
+          return renderLink(href, result.title, heading, highlights?.title,
+            includeExcerpt ? summary : "", highlights?.summary);
+        };
+        let navigationTitles;
+        const fallbackPageTitle = (href) => {
+          navigationTitles ??= new Map([...document.querySelectorAll(".mobile-nav__content a")]
+            .map((link) => [link.href, link.textContent.trim()]));
+          const url = new URL(href, document.baseURI);
+          return navigationTitles.get(url.href) || url.pathname;
+        };
+        const renderSection = (entry) => renderResult(entry, "h4");
+        const renderPage = (page) => {
           const article = document.createElement("article");
-          const link = document.createElement("a");
-          link.href = href;
-          link.setAttribute("aria-label", result.title);
-          const title = document.createElement("h3");
-          appendMatches(title, result.title, highlights?.title ?? []);
-          const description = document.createElement("p");
-          appendMatches(description, summary, highlights?.summary ?? []);
-          link.append(title, description);
-          article.append(link);
+          article.className = "search-page";
+          if (page.match) {
+            article.append(renderResult(page.match, "h3", !page.sections.length));
+          } else {
+            article.append(renderLink(page.href, page.title || fallbackPageTitle(page.href), "h3"));
+          }
+          if (page.sections.length) {
+            const sections = document.createElement("div");
+            sections.className = "search-page__sections";
+            sections.append(renderSection(page.sections[0]));
+            if (page.sections.length > 1) sections.append(renderMoreSections(page.sections.slice(1), renderSection));
+            article.append(sections);
+          }
           return article;
         };
         searchResults.replaceChildren();
-        renderBatches(searchResults, groupResults(results), (group) => renderGroup(group, renderResult));
+        renderBatches(searchResults, groupResults(results), renderPage);
       };
       if (searchReady && searchInput.value) scheduleSearch();
     }

@@ -142,7 +142,9 @@
     if (!trimmedQuery) return [];
     const { excerpt, literalPattern } = globalThis.pixelLabSearchExcerpts;
     const pattern = literalPattern(trimmedQuery);
-    return index.search(query).map(({ ref, matchData }) => {
+    const matches = index.search(query);
+    const titledPages = new Set(matches.map(({ ref }) => ref).filter((ref) => !ref.includes("#")));
+    return matches.map(({ ref, matchData }) => {
       const { title, text, location } = documents.get(ref);
       const matchedTerms = Object.values(matchData.metadata);
       let firstMatch = text.length;
@@ -154,7 +156,7 @@
 
       const preview = excerpt(text, firstMatch);
       const excerptRanges = highlightRanges(preview.text, pattern, matchPositions(matchedTerms, "text"), preview.offset);
-      return {
+      const result = {
         location,
         title,
         summary: preview.prefix + preview.text + preview.suffix,
@@ -164,6 +166,14 @@
         },
         query: trimmedQuery,
       };
+      const [page] = location.split("#", 1);
+      // Supply the parent title once when there is no page-level match.
+      if (!titledPages.has(page)) {
+        const pageTitle = documents.get(page)?.title;
+        if (pageTitle) result.pageTitle = pageTitle;
+        titledPages.add(page);
+      }
+      return result;
     });
   };
 

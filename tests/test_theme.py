@@ -849,6 +849,8 @@ def prefixed_search_site(site_dir, tmp_path):
     index_file = site / "search" / "search_index.json"
     index = json.loads(index_file.read_text())
     index["docs"] = [
+        {"location": "guide/nested/", "title": "Nested Guide", "text": "A groupable introduction to the guide."},
+        {"location": "guide/media/", "title": "Media Guide", "text": "Introduction to media."},
         {
             "location": "guide/nested/#fragment-target",
             "title": "Needle and Alpha",
@@ -908,14 +910,18 @@ def test_search_result_is_one_link_with_matching_context(page, prefixed_search_s
     query = page.locator("#mkdocs-search-query")
     results = page.locator("#mkdocs-search-results")
     query.fill("needle Alpha")
+    parent = results.get_by_role("link", name="Nested Guide", exact=True)
     link = results.get_by_role("link", name="Needle and Alpha", exact=True)
     expect(link).to_be_visible()
-    expect(link.locator("h3 mark")).to_have_text(["Needle", "Alpha"])
+    expect(parent.locator("h3")).to_have_text("Nested Guide")
+    expect(link.locator("h4 mark")).to_have_text(["Needle", "Alpha"])
     expect(link.locator("p mark")).to_have_text(["Needle", "ALPHA"])
     expect(link.locator("p")).to_contain_text("<em>ALPHA</em>")
     expect(link.locator("em")).to_have_count(0)
     assert "Opening text. " * 10 not in link.inner_text()
+    assert parent.evaluate("(a) => a.href").endswith("/handbook/guide/nested/")
     assert link.evaluate("(a) => a.href").endswith("/handbook/guide/nested/#fragment-target")
+    expect(results.locator("summary")).to_have_count(0)
     assert results.evaluate("(el) => el.scrollWidth <= el.clientWidth")
     assert link.evaluate("""(a) => {
         const box = a.getBoundingClientRect();
@@ -924,6 +930,8 @@ def test_search_result_is_one_link_with_matching_context(page, prefixed_search_s
     link.hover()
     assert link.evaluate("(a) => getComputedStyle(a).backgroundColor") != "rgba(0, 0, 0, 0)"
     query.press("Tab")
+    expect(parent).to_be_focused()
+    parent.press("Tab")
     expect(link).to_be_focused()
     assert link.evaluate("(a) => getComputedStyle(a).outlineStyle") != "none"
     link.press("Enter")
@@ -937,7 +945,7 @@ def test_search_highlights_stemmed_words_in_context(page, prefixed_search_site):
     results = page.locator("#mkdocs-search-results")
     query.fill("running")
     link = results.get_by_role("link", name="İzmir worker runs", exact=True)
-    expect(link.locator("h3 mark")).to_have_text("runs")
+    expect(link.locator("h4 mark")).to_have_text("runs")
     excerpt = link.locator("p")
     expect(excerpt).to_contain_text("İzmir and İstanbul: the pipeline runs fast.")
     expect(excerpt.locator("mark")).to_have_text("runs")
@@ -978,7 +986,7 @@ def test_stock_search_worker_keeps_literal_highlights_and_warns_once(page, prefi
     results = page.locator("#mkdocs-search-results")
     query.fill("needle Alpha")
     result = results.get_by_role("link", name="Needle and Alpha", exact=True)
-    expect(result.locator("h3 mark")).to_have_text(["Needle", "Alpha"])
+    expect(result.locator("h4 mark")).to_have_text(["Needle", "Alpha"])
     excerpt = result.locator("p")
     expect(excerpt).to_contain_text("A late Needle and <em>ALPHA</em> match.")
     expect(excerpt.locator("mark")).to_have_text(["Needle", "ALPHA"])
@@ -1002,7 +1010,7 @@ def test_search_sends_bounded_excerpts_and_highlights_trimmed_words(page, prefix
     }""")
     page.locator("#mkdocs-search-query").fill("settings")
     result = page.get_by_role("link", name="🔧Settings", exact=True)
-    expect(result.locator("h3 mark")).to_have_text("Settings")
+    expect(result.locator("h4 mark")).to_have_text("Settings")
     excerpt = result.locator("p")
     expect(excerpt).to_contain_text("Use 🔧Settings to configure the tool.")
     expect(excerpt.locator("mark").first).to_have_text("Settings")
@@ -1014,6 +1022,7 @@ def test_search_sends_bounded_excerpts_and_highlights_trimmed_words(page, prefix
     ranges = payload["highlights"]["summary"]
     assert 1 < len(ranges) < 25
     assert all(0 <= start < end <= summary_units for start, end in ranges)
+    assert payload["pageTitle"] == "Nested Guide"
 
 
 def test_search_excerpt_uses_word_boundaries(page, prefixed_search_site):
@@ -1054,25 +1063,34 @@ def test_search_loads_results_in_batches_and_focuses_new_results(page, prefixed_
     expect(more).to_have_count(0)
 
 
-def test_search_groups_sections_and_batches_expanded_results(page, prefixed_search_site):
+def test_search_displays_page_titles_and_expands_extra_sections(page, prefixed_search_site):
     page.goto(f"{prefixed_search_site}/handbook/")
     page.get_by_role("button", name="SEARCH", exact=True).click()
     page.locator("#mkdocs-search-query").fill("groupable")
     results = page.locator("#mkdocs-search-results")
-    group = results.locator(".search-result-group")
-    links = group.get_by_role("link")
-    expect(group).to_have_count(1)
-    expect(links).to_have_count(2)
+    pages = results.locator(".search-page")
+    expect(pages).to_have_count(2)
+    nested = pages.filter(has=page.get_by_role("heading", name="Nested Guide", level=3))
+    links = nested.locator(".search-page__sections").get_by_role("link")
+    expect(links).to_have_count(1)
+    parent = nested.get_by_role("link", name="Nested Guide", exact=True)
+    assert parent.evaluate("(a) => a.href").endswith("/handbook/guide/nested/")
+    assert links.first.evaluate("(a) => a.href").startswith(f"{prefixed_search_site}/handbook/guide/nested/#groupable-")
     expect(results.get_by_role("link")).to_have_count(4)
-    hrefs = links.evaluate_all("(links) => links.map(link => link.pathname + link.hash)")
-    assert all(href.startswith("/handbook/guide/nested/#groupable-") for href in hrefs)
-    summary = group.get_by_text("12 more matches on this page", exact=True)
+
+    media = pages.filter(has=page.get_by_role("heading", name="Media Guide", level=3))
+    media_sections = media.locator(".search-page__sections").get_by_role("link")
+    expect(media_sections).to_have_count(1)
+    media.get_by_text("Show 1 more section", exact=True).press("Enter")
+    expect(media_sections).to_have_count(2)
+
+    summary = nested.get_by_text("Show 13 more sections", exact=True)
     summary.press("Enter")
-    expect(links).to_have_count(12)
-    more = group.get_by_role("button", name="Show more results")
+    expect(links).to_have_count(11)
+    more = nested.get_by_role("button", name="Show more results")
     more.press("Enter")
     expect(links).to_have_count(14)
-    expect(links.nth(12)).to_be_focused()
+    expect(links.nth(11)).to_be_focused()
     expect(more).to_have_count(0)
 
 

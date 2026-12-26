@@ -30,10 +30,10 @@ closing, then click or focus the input to start searching. Leaving an inactive
 preview closes it. Escape dismisses active search and returns focus to the
 button.
 
-Each result is one link. Click its title or excerpt, or press Tab and Enter.
-Select **Show more results** to load the next ten entries. Pages with three or
-more hits are grouped. Expand the remaining matches beneath the two highest-ranked
-links from that page.
+Each result starts with a link to the page. If a section matches, its heading
+and excerpt link directly to that section. Select **Show more sections** when
+a page has additional section matches, or **Show more results** to load the
+next ten pages. Use Tab and Enter to follow links and expand results.
 
 The excerpt shows the first matching term in context, including word forms that
 MkDocs matches through stemming. Excerpts are up to 200 characters and end at a
