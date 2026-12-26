@@ -84,6 +84,7 @@ document.addEventListener("DOMContentLoaded", () => {
       // MkDocs 1.6 binds keyup when the index is ready, which can happen before or after this runs.
       let searchReady = typeof window.min_search_length === "number";
       let searchEdited = false;
+      let warnedAboutWorkerFormat = false;
       let searchTimer;
       const scheduleSearch = () => {
         window.clearTimeout(searchTimer);
@@ -108,40 +109,30 @@ document.addEventListener("DOMContentLoaded", () => {
           searchInput.removeEventListener("keyup", doSearch);
         }
       };
-      const appendMatches = (element, text, pattern, positions, start = 0) => {
-        if (searchResults.dataset.highlightTerms === "false") {
-          element.append(text);
-          return;
-        }
-        const ranges = Array.from(text.matchAll(pattern), (match) => [match.index, match.index + match[0].length]);
-        for (const [position, length] of positions) {
-          const left = Math.max(0, position - start);
-          const right = Math.min(text.length, position + length - start);
-          if (left >= right) continue;
-          // Keep punctuation outside the mark when Lunr indexed the surrounding token.
-          const token = text.slice(left, right);
-          const from = left + (token.match(/^\p{P}+/u)?.[0].length ?? 0);
-          const to = right - (token.match(/\p{P}+$/u)?.[0].length ?? 0);
-          if (from < to) ranges.push([from, to]);
-        }
-        ranges.sort(([a], [b]) => a - b);
-        const merged = [];
-        for (const range of ranges) {
-          const previous = merged[merged.length - 1];
-          if (previous && range[0] < previous[1]) {
-            previous[1] = Math.max(previous[1], range[1]);
-          } else {
-            merged.push(range);
-          }
-        }
+      const appendMatches = (element, text, ranges) => {
         let offset = 0;
-        for (const [from, to] of merged) {
+        for (const [from, to] of ranges) {
           const mark = document.createElement("mark");
           mark.textContent = text.slice(from, to);
           element.append(text.slice(offset, from), mark);
           offset = to;
         }
         element.append(text.slice(offset));
+      };
+      const literalResult = (result, pattern) => {
+        const text = result.text || result.summary || "";
+        const start = Math.max(0, text.search(pattern) - 48);
+        const end = Math.min(start + 200, text.length);
+        const prefix = start ? "…" : "";
+        const excerpt = text.slice(start, end).trim();
+        const ranges = (value, offset = 0) => Array.from(value.matchAll(pattern), (match) => {
+          const from = match.index + offset;
+          return [from, from + match[0].length];
+        });
+        return {
+          summary: prefix + excerpt + (end < text.length ? "…" : ""),
+          highlights: { title: ranges(result.title), summary: ranges(excerpt, prefix.length) },
+        };
       };
       window.displayResults = (results) => {
         // A worker response can arrive after the query has been cleared.
@@ -152,33 +143,36 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
 
-        const terms = [...new Set(query.split(/\s+/))].sort((a, b) => b.length - a.length);
-        const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-        const pattern = new RegExp(escaped.join("|"), "giu");
+        const highlight = searchResults.dataset.highlightTerms !== "false";
         const cards = document.createDocumentFragment();
+        let literalPattern;
         for (const result of results) {
+          let { summary, highlights } = result;
+          if (typeof result.query !== "string" || typeof summary !== "string"
+              || !Array.isArray(highlights?.title) || !Array.isArray(highlights?.summary)) {
+            if (!warnedAboutWorkerFormat) {
+              console.warn("Pixel Lab search worker returned results without highlight data. Using literal query matching.");
+              warnedAboutWorkerFormat = true;
+            }
+            if (!literalPattern) {
+              const terms = [...new Set(query.split(/\s+/))].sort((a, b) => b.length - a.length);
+              const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+              literalPattern = new RegExp(escaped.join("|"), "giu");
+            }
+            ({ summary, highlights } = literalResult(result, literalPattern));
+          } else if (result.query !== query) {
+            highlights = undefined;
+          }
+          if (!highlight) highlights = undefined;
+
           const article = document.createElement("article");
           const link = document.createElement("a");
           link.href = window.joinUrl(window.base_url, result.location);
           link.setAttribute("aria-label", result.title);
           const title = document.createElement("h3");
-          const positions = result.query?.trim() === query ? result.positions : undefined;
-          appendMatches(title, result.title, pattern, positions?.title ?? []);
-
-          const text = result.text || result.summary || "";
-          const textPositions = positions?.text ?? [];
-          const firstMatch = textPositions.length
-            ? textPositions.reduce((first, [position]) => Math.min(first, position), text.length)
-            : text.search(pattern);
-          const start = Math.max(0, firstMatch - 48);
-          const end = Math.min(start + 200, text.length);
-          const passage = text.slice(start, end);
-          const trimmedStart = passage.trimStart();
+          appendMatches(title, result.title, highlights?.title ?? []);
           const description = document.createElement("p");
-          if (start) description.append("…");
-          appendMatches(description, trimmedStart.trimEnd(), pattern, textPositions,
-            start + passage.length - trimmedStart.length);
-          if (end < text.length) description.append("…");
+          appendMatches(description, summary, highlights?.summary ?? []);
           link.append(title, description);
           article.append(link);
           cards.append(article);

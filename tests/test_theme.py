@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
@@ -859,6 +860,16 @@ def prefixed_search_site(site_dir, tmp_path):
             "title": "İzmir worker runs",
             "text": "Opening text. " * 32 + "İzmir and İstanbul: the pipeline runs fast.",
         },
+        {
+            "location": "guide/nested/#settings",
+            "title": "🔧Settings",
+            "text": "Opening text. " * 32 + "Use 🔧Settings to configure the tool. " + "settings " * 800,
+        },
+        {
+            "location": "guide/nested/#widget",
+            "title": "Widget C++ [A]",
+            "text": "Cxx, [a] and <em>C++</em>",
+        },
     ]
     index_file.write_text(json.dumps(index))
     yield from serve_site(tmp_path)
@@ -913,12 +924,71 @@ def test_search_highlights_stemmed_words_in_context(page, prefixed_search_site):
 
 
 def test_search_highlights_without_array_at(page, prefixed_search_site):
+    def remove_array_at_from_worker(route):
+        response = route.fetch()
+        route.fulfill(response=response, body="delete Array.prototype.at;\n" + response.text())
+
+    page.context.route("**/search/worker.js", remove_array_at_from_worker)
     page.add_init_script("delete Array.prototype.at")
-    page.goto(f"{prefixed_search_site}/handbook/")
+    with page.expect_worker() as worker:
+        page.goto(f"{prefixed_search_site}/handbook/")
     page.get_by_role("button", name="SEARCH", exact=True).click()
     page.locator("#mkdocs-search-query").fill("Titleonly")
     link = page.locator("#mkdocs-search-results").get_by_role("link", name="Titleonly", exact=True)
     expect(link.locator("h3 mark")).to_have_text("Titleonly")
+    assert worker.value.evaluate("typeof Array.prototype.at") == "undefined"
+
+
+def test_stock_search_worker_keeps_literal_highlights_and_warns_once(page, prefixed_search_site):
+    stock_worker = files("mkdocs.contrib.search").joinpath("templates", "search", "worker.js").read_text(encoding="utf-8")
+    page.context.route(
+        "**/search/worker.js",
+        lambda route: route.fulfill(content_type="text/javascript", body=stock_worker),
+    )
+    warnings = []
+    page.on("console", lambda message: warnings.append(message.text) if message.type == "warning" else None)
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    query.fill("needle Alpha")
+    result = results.get_by_role("link", name="Needle and Alpha", exact=True)
+    expect(result.locator("h3 mark")).to_have_text(["Needle", "Alpha"])
+    excerpt = result.locator("p")
+    expect(excerpt).to_contain_text("A late Needle and <em>ALPHA</em> match.")
+    expect(excerpt.locator("mark")).to_have_text(["Needle", "ALPHA"])
+
+    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
+    query.fill("needle")
+    expect(excerpt).to_contain_text("A late Needle and <em>ALPHA</em> match.")
+    expect(result.locator("mark")).to_have_count(0)
+    assert sum("Pixel Lab search worker returned results without highlight data" in warning for warning in warnings) == 1
+
+
+def test_search_sends_bounded_excerpts_and_highlights_trimmed_words(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.evaluate("""() => {
+        const render = window.displayResults;
+        window.displayResults = (results) => {
+            window.searchResultsPayload = results;
+            render(results);
+        };
+    }""")
+    page.locator("#mkdocs-search-query").fill("settings")
+    result = page.get_by_role("link", name="🔧Settings", exact=True)
+    expect(result.locator("h3 mark")).to_have_text("Settings")
+    excerpt = result.locator("p")
+    expect(excerpt).to_contain_text("Use 🔧Settings to configure the tool.")
+    expect(excerpt.locator("mark").first).to_have_text("Settings")
+
+    payload = page.evaluate("window.searchResultsPayload[0]")
+    assert "text" not in payload
+    summary_units = len(payload["summary"].encode("utf-16-le")) // 2
+    assert summary_units <= 202
+    ranges = payload["highlights"]["summary"]
+    assert 1 < len(ranges) < 25
+    assert all(0 <= start < end <= summary_units for start, end in ranges)
 
 
 def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_search_site):
@@ -939,22 +1009,17 @@ def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_se
 def test_search_matches_punctuation_literally_and_can_disable_marks(page, prefixed_search_site):
     page.goto(f"{prefixed_search_site}/handbook/")
     page.get_by_role("button", name="SEARCH", exact=True).click()
-    page.locator("#mkdocs-search-query").fill("needle")
+    query = page.locator("#mkdocs-search-query")
+    query.fill("widget C++ [a]")
     results = page.locator("#mkdocs-search-results")
-    expect(results.locator("mark").first).to_have_text("Needle")
-    render = """(enabled) => {
-        // Feed the stock worker's result shape directly; Lunr has its own query grammar.
-        document.querySelector("#mkdocs-search-query").value = "C++ [a]";
-        document.querySelector("#mkdocs-search-results").dataset.highlightTerms = String(enabled);
-        window.displayResults([{title: "C++ [A]", location: "", text: "Cxx, [a] and <em>C++</em>"}]);
-    }"""
-    page.evaluate(render, True)
-    expect(results.locator("mark")).to_have_text(["C++", "[A]", "[a]", "C++"])
+    expect(results.locator("mark")).to_have_text(["Widget", "C++", "[A]", "[a]", "C++"])
     expect(results.locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
     expect(results.locator("em")).to_have_count(0)
-    page.evaluate(render, False)
+
+    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
+    query.fill("widget C++ [a] ")
+    expect(results.get_by_role("link", name="Widget C++ [A]").locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
     expect(results.locator("mark")).to_have_count(0)
-    expect(results.get_by_role("link", name="C++ [A]").locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
 
 
 def test_search_updates_when_the_query_changes_without_keypresses(page, site_url: str) -> None:

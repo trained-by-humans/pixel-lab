@@ -44,6 +44,18 @@
     }
   };
 
+  const trimTokens = (tokens, trimmer) => {
+    for (const token of tokens) {
+      const original = token.toString();
+      trimmer(token);
+      const trimmed = token.toString();
+      const position = token.metadata.position;
+      if (position && trimmed.length !== original.length) {
+        token.metadata.position = trimmed ? [position[0] + original.indexOf(trimmed), trimmed.length] : undefined;
+      }
+    }
+  };
+
   const init = async () => {
     const response = await fetch(assetUrl("search_index.json"));
     if (!response.ok) throw new Error("Could not load the MkDocs search index.");
@@ -71,10 +83,20 @@
       const tokenizer = this.tokenizer;
       // The Japanese and Chinese tokenizers also trim preceding whitespace before measuring.
       const trimsLeadingSpace = tokenizer === lunr.ja?.tokenizer || tokenizer === lunr.zh?.tokenizer;
-      if (tokenizer === lunr.tokenizer || trimsLeadingSpace) {
+      const needsOriginalPositions = tokenizer === lunr.tokenizer || trimsLeadingSpace;
+      const [firstStep] = this.pipeline.toJSON();
+      const trimmer = /^(?:trimmer(?:-|$)|lunr-multi-trimmer-)/.test(firstStep)
+        ? lunr.Pipeline.registeredFunctions[firstStep]
+        : undefined;
+      // Run the configured trimmer before translating its token bounds to the original text.
+      if (trimmer) this.pipeline.remove(trimmer);
+      if (trimmer || needsOriginalPositions) {
         this.tokenizer = (value, metadata) => {
           const tokens = tokenizer.call(this, value, metadata);
-          if (typeof value === "string") restoreOriginalPositions(tokens, value, trimsLeadingSpace);
+          if (trimmer) trimTokens(tokens, trimmer);
+          if (needsOriginalPositions && typeof value === "string") {
+            restoreOriginalPositions(tokens, value, trimsLeadingSpace);
+          }
           return tokens;
         };
       }
@@ -86,18 +108,71 @@
     globalThis.postMessage({ allowSearch: true });
   };
 
-  const search = (query) => index.search(query).map(({ ref, matchData }) => {
-    const entry = documents.get(ref);
-    const positions = { title: [], text: [] };
-    for (const metadata of Object.values(matchData.metadata)) {
-      for (const field of fields) {
-        for (const position of metadata[field]?.position ?? []) {
-          if (Array.isArray(position)) positions[field].push(position);
-        }
+  function* matchPositions(terms, field) {
+    for (const term of terms) {
+      for (const position of term[field]?.position ?? []) {
+        if (Array.isArray(position)) yield position;
       }
     }
-    return { ...entry, summary: entry.text.slice(0, 200), positions, query };
-  });
+  }
+
+  const highlightRanges = (text, pattern, positions, offset = 0) => {
+    const ranges = Array.from(text.matchAll(pattern), (match) => [match.index, match.index + match[0].length]);
+    for (const [position, length] of positions) {
+      const from = Math.max(0, position - offset);
+      const to = Math.min(text.length, position + length - offset);
+      if (from < to) ranges.push([from, to]);
+    }
+    ranges.sort(([a], [b]) => a - b);
+    const merged = [];
+    for (const range of ranges) {
+      const previous = merged[merged.length - 1];
+      if (previous && range[0] < previous[1]) {
+        previous[1] = Math.max(previous[1], range[1]);
+      } else {
+        merged.push(range);
+      }
+    }
+    return merged;
+  };
+
+  const search = (query) => {
+    const trimmedQuery = query.trim();
+    if (!trimmedQuery) return [];
+    const terms = [...new Set(trimmedQuery.split(/\s+/))].sort((a, b) => b.length - a.length);
+    const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const pattern = new RegExp(escaped.join("|"), "giu");
+    return index.search(query).map(({ ref, matchData }) => {
+      const { title, text, location } = documents.get(ref);
+      const matchedTerms = Object.values(matchData.metadata);
+      let firstMatch = text.length;
+      for (const [position] of matchPositions(matchedTerms, "text")) {
+        firstMatch = Math.min(firstMatch, position);
+        if (firstMatch === 0) break;
+      }
+      if (firstMatch === text.length) firstMatch = text.search(pattern);
+
+      const start = Math.max(0, firstMatch - 48);
+      const end = Math.min(start + 200, text.length);
+      const passage = text.slice(start, end);
+      const trimmedStart = passage.trimStart();
+      const excerpt = trimmedStart.trimEnd();
+      const excerptOffset = start + passage.length - trimmedStart.length;
+      const prefix = start ? "…" : "";
+      const suffix = end < text.length ? "…" : "";
+      const excerptRanges = highlightRanges(excerpt, pattern, matchPositions(matchedTerms, "text"), excerptOffset);
+      return {
+        location,
+        title,
+        summary: prefix + excerpt + suffix,
+        highlights: {
+          title: highlightRanges(title, pattern, matchPositions(matchedTerms, "title")),
+          summary: excerptRanges.map(([from, to]) => [from + prefix.length, to + prefix.length]),
+        },
+        query: trimmedQuery,
+      };
+    });
+  };
 
   const reportError = (error) => console.error(error);
   if (inWorker) {
