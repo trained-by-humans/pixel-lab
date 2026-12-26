@@ -877,6 +877,14 @@ def prefixed_search_site(site_dir, tmp_path):
             "title": "Wordboundary",
             "text": "before " * 32 + "Wordboundary anchor " + "afterword " * 30,
         },
+        {"location": "guide/repeated/", "title": "Repeated title", "text": "A mixedprobe overview of all details."},
+        {
+            "location": "guide/repeated/#repeated-title",
+            "title": "REPEATED TITLE",
+            "text": "duplicateprobe mixedprobe",
+        },
+        {"location": "guide/repeated/#first", "title": "First detail", "text": "The mixedprobe first detail."},
+        {"location": "guide/repeated/#second", "title": "Second detail", "text": "The mixedprobe second detail."},
     ]
     index["docs"].extend(
         {"location": f"guide/batch-{number}/", "title": f"Batchtoken {number:02}", "text": "Batchtoken examples."}
@@ -1088,10 +1096,39 @@ def test_search_displays_page_titles_and_expands_extra_sections(page, prefixed_s
     summary.press("Enter")
     expect(links).to_have_count(11)
     more = nested.get_by_role("button", name="Show more results")
+    assert results.evaluate("""(list) => {
+        const left = list.getBoundingClientRect().left + list.clientLeft;
+        const right = left + list.clientWidth;
+        return [...list.querySelectorAll("article a, summary, button")].every(row => {
+            if (!row.getClientRects().length) return true;
+            const box = row.getBoundingClientRect();
+            return Math.abs(box.left - left) < 1 && Math.abs(box.right - right) < 1;
+        });
+    }""")
     more.press("Enter")
     expect(links).to_have_count(14)
     expect(links.nth(11)).to_be_focused()
     expect(more).to_have_count(0)
+
+
+def test_search_uses_page_heading_for_a_matching_section_with_the_same_title(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    parent = results.get_by_role("link", name="Repeated title", exact=True)
+    query.fill("duplicateprobe")
+    expect(parent.locator("h3")).to_have_text("Repeated title")
+    expect(parent.locator("p mark")).to_have_text("duplicateprobe")
+    assert parent.evaluate("(link) => link.href").endswith("/handbook/guide/repeated/")
+    expect(results.locator("h4, summary")).to_have_count(0)
+
+    query.fill("mixedprobe")
+    expect(parent.locator("p")).to_have_text("duplicateprobe mixedprobe")
+    expect(parent.locator("p mark")).to_have_text("mixedprobe")
+    expect(results.locator("h4")).to_have_count(0)
+    results.get_by_text("Show 2 more sections", exact=True).press("Enter")
+    expect(results.locator("h4")).to_have_text(["First detail", "Second detail"])
 
 
 def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_search_site):

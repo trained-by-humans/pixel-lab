@@ -200,6 +200,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         return details;
       };
+      const normalizeTitle = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
       window.displayResults = (results) => {
         // A worker response can arrive after the query has been cleared.
         const query = searchInput.value.trim();
@@ -211,7 +212,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const highlight = searchResults.dataset.highlightTerms !== "false";
         let pattern;
-        const renderResult = ({ result, href }, heading, includeExcerpt = true) => {
+        const renderResult = ({ result, href }, heading, { includeExcerpt = true, label = result.title } = {}) => {
           let { summary, highlights } = result;
           if (typeof result.query !== "string" || typeof summary !== "string"
               || !Array.isArray(highlights?.title) || !Array.isArray(highlights?.summary)) {
@@ -225,7 +226,8 @@ document.addEventListener("DOMContentLoaded", () => {
             highlights = undefined;
           }
           if (!highlight) highlights = undefined;
-          return renderLink(href, result.title, heading, highlights?.title,
+          const titleRanges = label === result.title ? highlights?.title : undefined;
+          return renderLink(href, label, heading, titleRanges,
             includeExcerpt ? summary : "", highlights?.summary);
         };
         let navigationTitles;
@@ -239,16 +241,36 @@ document.addEventListener("DOMContentLoaded", () => {
         const renderPage = (page) => {
           const article = document.createElement("article");
           article.className = "search-page";
-          if (page.match) {
-            article.append(renderResult(page.match, "h3", !page.sections.length));
-          } else {
-            article.append(renderLink(page.href, page.title || fallbackPageTitle(page.href), "h3"));
+          const pageTitle = page.match?.result.title || page.title || fallbackPageTitle(page.href);
+          const normalizedTitle = normalizeTitle(pageTitle);
+          const matches = [];
+          let pageMatch = page.match;
+          let leadingPageSection;
+          for (const entry of page.sections) {
+            if (normalizeTitle(entry.result.title) === normalizedTitle) {
+              pageMatch ??= entry;
+              if (entry === page.sections[0] && (entry.result.text || entry.result.summary)) {
+                leadingPageSection = entry;
+              }
+            } else {
+              matches.push(entry);
+            }
           }
-          if (page.sections.length) {
+          const pageTeaser = leadingPageSection ?? pageMatch;
+          if (pageTeaser) {
+            article.append(renderResult({ result: pageTeaser.result, href: page.href }, "h3", {
+              includeExcerpt: Boolean(leadingPageSection) || !matches.length,
+              label: pageTitle,
+            }));
+          } else {
+            article.append(renderLink(page.href, pageTitle, "h3"));
+          }
+          if (matches.length) {
             const sections = document.createElement("div");
             sections.className = "search-page__sections";
-            sections.append(renderSection(page.sections[0]));
-            if (page.sections.length > 1) sections.append(renderMoreSections(page.sections.slice(1), renderSection));
+            if (!leadingPageSection) sections.append(renderSection(matches[0]));
+            const more = leadingPageSection ? matches : matches.slice(1);
+            if (more.length) sections.append(renderMoreSections(more, renderSection));
             article.append(sections);
           }
           return article;
