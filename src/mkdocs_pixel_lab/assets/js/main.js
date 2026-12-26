@@ -96,6 +96,7 @@ document.addEventListener("DOMContentLoaded", () => {
       searchInput.removeEventListener("keyup", doSearch);
       searchInput.addEventListener("input", () => {
         searchEdited = true;
+        searchResults.replaceChildren();
         scheduleSearch();
       });
       window.initSearch = () => {
@@ -107,10 +108,55 @@ document.addEventListener("DOMContentLoaded", () => {
           searchInput.removeEventListener("keyup", doSearch);
         }
       };
+      const appendMatches = (element, text, pattern) => {
+        if (!pattern || searchResults.dataset.highlightTerms === "false") {
+          element.textContent = text;
+          return;
+        }
+        let offset = 0;
+        for (const match of text.matchAll(pattern)) {
+          const mark = document.createElement("mark");
+          mark.textContent = match[0];
+          element.append(text.slice(offset, match.index), mark);
+          offset = match.index + match[0].length;
+        }
+        element.append(text.slice(offset));
+      };
       window.displayResults = (results) => {
         // A worker response can arrive after the query has been cleared.
-        if (searchInput.value) displayResults(results);
+        const query = searchInput.value.trim();
+        if (!query) return;
+        if (!results.length) {
+          displayResults(results); // MkDocs supplies the configured empty message.
+          return;
+        }
+
+        const terms = [...new Set(query.split(/\s+/))].sort((a, b) => b.length - a.length);
+        const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        const pattern = new RegExp(escaped.join("|"), "giu");
+        const cards = document.createDocumentFragment();
+        for (const result of results) {
+          const article = document.createElement("article");
+          const link = document.createElement("a");
+          link.href = window.joinUrl(window.base_url, result.location);
+          link.setAttribute("aria-label", result.title);
+          const title = document.createElement("h3");
+          appendMatches(title, result.title, pattern);
+
+          // The stock worker returns the full text alongside its 200-character summary.
+          const text = result.text || result.summary || "";
+          const start = Math.max(0, text.search(pattern) - 48);
+          const end = Math.min(start + 200, text.length);
+          const excerpt = (start ? "…" : "") + text.slice(start, end).trim() + (end < text.length ? "…" : "");
+          const description = document.createElement("p");
+          appendMatches(description, excerpt, pattern);
+          link.append(title, description);
+          article.append(link);
+          cards.append(article);
+        }
+        searchResults.replaceChildren(cards);
       };
+      if (searchReady && searchInput.value) scheduleSearch();
     }
 
     let searchHovered = false;

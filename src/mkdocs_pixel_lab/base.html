@@ -136,7 +136,7 @@
               <label class="search-label" for="mkdocs-search-query">SEARCH DOCUMENTATION</label>
               <input id="mkdocs-search-query" class="search-input" type="search" autocomplete="off" placeholder="Type to search…">
             </div>
-            <div id="mkdocs-search-results" class="search-results" data-no-results-text="No matching pages."></div>
+            <div id="mkdocs-search-results" class="search-results" data-no-results-text="No matching pages." data-highlight-terms="{{ 'true' if config.theme.search_highlight else 'false' }}"></div>
           </div>
         </div>
         {% if config.repo_url and config.theme.show_repo %}

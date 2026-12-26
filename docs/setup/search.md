@@ -17,6 +17,7 @@ No hosted search service or API key is required.
 | Parameter | Default | Effect |
 | --- | --- | --- |
 | `plugins` → `search` | Enabled by MkDocs unless you replace the plugin list | Builds the index used by the search panel |
+| `search_highlight` | `true` | Highlight query terms in result titles and excerpts. Set to `false` to keep the text unmarked. |
 
 See [MkDocs search configuration](https://www.mkdocs.org/user-guide/configuration/#search)
 for index options. Search needs JavaScript to load and query the index.
@@ -28,6 +29,11 @@ Hover over Search to preview the panel. Move into the input without the panel
 closing, then click or focus the input to start searching. Leaving an inactive
 preview closes it. Escape dismisses active search and returns focus to the
 button.
+
+Each result is one link. Click its title or excerpt, or press Tab and Enter.
+The excerpt shows the first matching term in context. When only the title matches,
+it shows the beginning of the section instead. Highlights are limited to search
+results, not the destination page.
 
 Try the Search button on this website: search for `tabs`, `palette`, or
 `repository`.
