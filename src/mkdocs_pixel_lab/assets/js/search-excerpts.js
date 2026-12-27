@@ -13,6 +13,44 @@ globalThis.pixelLabSearchExcerpts = (() => {
     return [from, from + match[0].length];
   });
 
+  const mergeRanges = (ranges) => {
+    ranges.sort(([a], [b]) => a - b);
+    const merged = [];
+    for (const range of ranges) {
+      const previous = merged[merged.length - 1];
+      if (previous && range[0] < previous[1]) {
+        previous[1] = Math.max(previous[1], range[1]);
+      } else {
+        merged.push(range);
+      }
+    }
+    return merged;
+  };
+
+  const remapTitleRanges = (source, target, ranges) => {
+    if (source === target || !ranges.length) return ranges;
+
+    // Map each unit of the normalized title to the corresponding span in the displayed title.
+    const leadingSpace = target.length - target.trimStart().length;
+    const spans = [];
+    for (const match of target.trim().matchAll(/\s+|\S/gu)) {
+      const part = match[0];
+      const start = leadingSpace + match.index;
+      const span = [start, start + part.length];
+      const units = /^\s/.test(part) ? 1 : part.toLowerCase().length;
+      for (let unit = 0; unit < units; unit++) spans.push(span);
+    }
+
+    const normalizedOffset = (offset) => source.slice(0, offset).trimStart().replace(/\s+/g, " ").toLowerCase().length;
+    const mapped = [];
+    for (const [from, to] of ranges) {
+      const first = spans[normalizedOffset(from)];
+      const last = spans[Math.min(normalizedOffset(to), spans.length) - 1];
+      if (first && last && first[0] < last[1]) mapped.push([first[0], last[1]]);
+    }
+    return mergeRanges(mapped);
+  };
+
   const splitsSurrogatePair = (text, offset) => {
     const high = text.charCodeAt(offset - 1);
     const low = text.charCodeAt(offset);
@@ -45,5 +83,5 @@ globalThis.pixelLabSearchExcerpts = (() => {
     };
   };
 
-  return { excerpt, literalPattern, literalRanges };
+  return { excerpt, literalPattern, literalRanges, mergeRanges, remapTitleRanges };
 })();

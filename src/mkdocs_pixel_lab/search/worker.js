@@ -3,6 +3,7 @@
   const inWorker = typeof importScripts === "function";
   if (inWorker) importScripts("../assets/js/search-excerpts.js");
   const documents = new Map();
+  const sectionOffsets = new WeakMap();
   const fields = ["title", "text"];
   let index;
 
@@ -118,33 +119,53 @@
   }
 
   const highlightRanges = (text, pattern, positions, offset = 0) => {
-    const ranges = globalThis.pixelLabSearchExcerpts.literalRanges(text, pattern);
+    const { literalRanges, mergeRanges } = globalThis.pixelLabSearchExcerpts;
+    const ranges = literalRanges(text, pattern);
     for (const [position, length] of positions) {
       const from = Math.max(0, position - offset);
       const to = Math.min(text.length, position + length - offset);
       if (from < to) ranges.push([from, to]);
     }
-    ranges.sort(([a], [b]) => a - b);
-    const merged = [];
-    for (const range of ranges) {
-      const previous = merged[merged.length - 1];
-      if (previous && range[0] < previous[1]) {
-        previous[1] = Math.max(previous[1], range[1]);
-      } else {
-        merged.push(range);
-      }
+    return mergeRanges(ranges);
+  };
+
+  const sectionRepeatsPageMatches = (page, section) => {
+    const pageRanges = page?.result.highlights.summary;
+    const sectionRanges = section?.result.highlights.summary;
+    if (!pageRanges?.length || !sectionRanges?.length) return false;
+
+    const pageText = documents.get(page.result.location).text;
+    const sectionDoc = documents.get(section.result.location);
+    if (!sectionOffsets.has(sectionDoc)) {
+      // MkDocs indexes the section body separately. A unique full-body occurrence locates it in the page.
+      const start = pageText.indexOf(sectionDoc.text);
+      const unique = start !== -1 && pageText.indexOf(sectionDoc.text, start + 1) === -1;
+      sectionOffsets.set(sectionDoc, unique ? start : undefined);
     }
-    return merged;
+    const sectionStart = sectionOffsets.get(sectionDoc);
+    if (sectionStart === undefined) return false;
+
+    const offset = page.excerptStart - sectionStart - section.excerptStart;
+    const sectionMatchEnds = new Map(sectionRanges);
+    return pageRanges.every(([from, to]) => sectionMatchEnds.get(from + offset) >= to + offset);
   };
 
   const search = (query) => {
     const trimmedQuery = query.trim();
     if (!trimmedQuery) return [];
+    let matches;
+    try {
+      matches = index.search(query);
+    } catch (error) {
+      // Operators can be incomplete while the user is still typing.
+      if (error instanceof lunr.QueryParseError) return [];
+      throw error;
+    }
     const { excerpt, literalPattern } = globalThis.pixelLabSearchExcerpts;
     const pattern = literalPattern(trimmedQuery);
-    const matches = index.search(query);
-    const titledPages = new Set(matches.map(({ ref }) => ref).filter((ref) => !ref.includes("#")));
-    return matches.map(({ ref, matchData }) => {
+    const pageMatches = new Map(matches.filter(({ ref }) => !ref.includes("#")).map(({ ref }) => [ref, {}]));
+    const titledPages = new Set(pageMatches.keys());
+    const results = matches.map(({ ref, matchData }) => {
       const { title, text, location } = documents.get(ref);
       const matchedTerms = Object.values(matchData.metadata);
       let firstMatch = text.length;
@@ -161,12 +182,18 @@
         title,
         summary: preview.prefix + preview.text + preview.suffix,
         highlights: {
-          title: highlightRanges(title, pattern, matchPositions(matchedTerms, "title")),
+          title: highlightRanges(title ?? "", pattern, matchPositions(matchedTerms, "title")),
           summary: excerptRanges.map(([from, to]) => [from + preview.prefix.length, to + preview.prefix.length]),
         },
         query: trimmedQuery,
       };
       const [page] = location.split("#", 1);
+      const pair = pageMatches.get(page);
+      if (pair) {
+        const excerptStart = preview.offset - preview.prefix.length;
+        if (location === page) pair.page = { result, excerptStart };
+        else if (!pair.section) pair.section = { result, excerptStart };
+      }
       // Supply the parent title once when there is no page-level match.
       if (!titledPages.has(page)) {
         const pageTitle = documents.get(page)?.title;
@@ -175,6 +202,10 @@
       }
       return result;
     });
+    for (const { page, section } of pageMatches.values()) {
+      if (sectionRepeatsPageMatches(page, section)) section.result.repeatsPageExcerpt = true;
+    }
+    return results;
   };
 
   const reportError = (error) => console.error(error);

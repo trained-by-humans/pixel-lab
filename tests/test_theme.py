@@ -848,6 +848,10 @@ def prefixed_search_site(site_dir, tmp_path):
     shutil.copytree(site_dir, site)
     index_file = site / "search" / "search_index.json"
     index = json.loads(index_file.read_text())
+    permit_section = "Get an overlappermit from the local office before you apply. " + (
+        "Keep a copy of your paperwork for your own records. " * 5
+    )
+    compatibility_section = "Check the compatibility matrix."
     index["docs"] = [
         {"location": "guide/nested/", "title": "Nested Guide", "text": "A groupable introduction to the guide."},
         {"location": "guide/media/", "title": "Media Guide", "text": "Introduction to media."},
@@ -857,6 +861,8 @@ def prefixed_search_site(site_dir, tmp_path):
             "text": "Opening text. " * 32 + "A late Needle and <em>ALPHA</em> match.",
         },
         {"location": "", "title": "Titleonly", "text": "Useful introduction."},
+        {"location": "guide/untitled/", "title": None, "text": "An untitledprobe match."},
+        {"location": "guide/titled/", "title": "Titled guide", "text": "Another untitledprobe match."},
         {
             "location": "guide/nested/#worker",
             "title": "İzmir worker runs",
@@ -885,6 +891,56 @@ def prefixed_search_site(site_dir, tmp_path):
         },
         {"location": "guide/repeated/#first", "title": "First detail", "text": "The mixedprobe first detail."},
         {"location": "guide/repeated/#second", "title": "Second detail", "text": "The mixedprobe second detail."},
+        {"location": "guide/troubleshooting/", "title": "Troubleshooting", "text": "Overview."},
+        {
+            "location": "guide/troubleshooting/#troubleshooting",
+            "title": "Troubleshooting",
+            "text": "The timeoutprobe is one of several options explained on this page.",
+        },
+        {"location": "guide/troubleshooting/#timeout", "title": "Timeout", "text": "timeoutprobe."},
+        {"location": "guide/running/", "title": "Running", "text": "An exercise guide mentioning a draft."},
+        {"location": "guide/running/#running", "title": "RUNNING", "text": "The exercise starts here."},
+        {"location": "guide/running-guide/", "title": "Running  Guide", "text": "A draft exercise guide."},
+        {"location": "guide/running-guide/#running-guide", "title": "RUNNING GUIDE", "text": "Start here."},
+        {
+            "location": "guide/reference/",
+            "title": "Reference",
+            "text": "A generic introduction. The needle is under an unindexed subsection.",
+        },
+        {"location": "guide/reference/#reference", "title": "Reference", "text": "A generic introduction."},
+        {
+            "location": "guide/provisioning/",
+            "title": "Setup guide",
+            "text": "Read the provisioning instructions before choosing your options.",
+        },
+        {"location": "guide/provisioning/#options", "title": "Options", "text": "Choose options for the server."},
+        {
+            "location": "guide/requirements/",
+            "title": "Requirements",
+            "text": "Requirements Apply for a permit first. Requirements The capacityprobe is listed here. "
+            "The service accepts online requests.",
+        },
+        {
+            "location": "guide/requirements/#requirements",
+            "title": "Requirements",
+            "text": "The capacityprobe is listed here. The service accepts online requests.",
+        },
+        {"location": "guide/permits/", "title": "Permit guide", "text": "Permit guide " + permit_section},
+        {"location": "guide/permits/#permit-guide", "title": "Permit guide", "text": permit_section},
+        {"location": "guide/permit-options/", "title": "Permit options", "text": "Overview " + permit_section},
+        {"location": "guide/permit-options/#overview", "title": "Overview", "text": permit_section},
+        {
+            "location": "guide/compatibility/",
+            "title": "Driver guide",
+            "text": f"Driver guide {compatibility_section} Update the display drivers. "
+            + "Keep a record of changes to each system. " * 5
+            + f"Driver guide {compatibility_section}",
+        },
+        {
+            "location": "guide/compatibility/#driver-guide",
+            "title": "Driver guide",
+            "text": compatibility_section,
+        },
     ]
     index["docs"].extend(
         {"location": f"guide/batch-{number}/", "title": f"Batchtoken {number:02}", "text": "Batchtoken examples."}
@@ -907,6 +963,12 @@ def prefixed_search_site(site_dir, tmp_path):
         for number in range(2)
     )
     index_file.write_text(json.dumps(index))
+    requirements = site / "guide" / "requirements"
+    requirements.mkdir()
+    (requirements / "index.html").write_text(
+        '<h1>Requirements</h1><p>Apply for a permit first.</p><h2 id="requirements">Requirements</h2>'
+        '<p>The capacityprobe is listed here. The service accepts online requests.</p>'
+    )
     yield from serve_site(tmp_path)
 
 
@@ -1000,6 +1062,21 @@ def test_stock_search_worker_keeps_literal_highlights_and_warns_once(page, prefi
     assert sum("Pixel Lab search worker returned results without highlight data" in warning for warning in warnings) == 1
 
 
+@pytest.mark.parametrize("stock_worker", [False, True], ids=["pixel-lab", "mkdocs"])
+def test_search_preserves_results_for_null_page_titles(page, prefixed_search_site, stock_worker):
+    if stock_worker:
+        worker = files("mkdocs.contrib.search").joinpath("templates", "search", "worker.js")
+        page.context.route("**/search/worker.js", lambda route: route.fulfill(path=str(worker)))
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("untitledprobe")
+    results = page.locator("#mkdocs-search-results")
+    untitled = results.get_by_role("link", name="/handbook/guide/untitled/", exact=True)
+    titled = results.get_by_role("link", name="Titled guide", exact=True)
+    expect(untitled.locator("p mark")).to_have_text("untitledprobe")
+    expect(titled.locator("p mark")).to_have_text("untitledprobe")
+
+
 def test_search_sends_bounded_excerpts_and_highlights_trimmed_words(page, prefixed_search_site):
     page.goto(f"{prefixed_search_site}/handbook/")
     page.get_by_role("button", name="SEARCH", exact=True).click()
@@ -1047,7 +1124,7 @@ def test_search_loads_results_in_batches_and_focuses_new_results(page, prefixed_
     query = page.locator("#mkdocs-search-query")
     results = page.locator("#mkdocs-search-results")
     links = results.get_by_role("link")
-    more = results.get_by_role("button", name="Show more results")
+    more = results.get_by_role("button", name="Show more search results", exact=True)
     query.fill("batchtoken")
     expect(links).to_have_count(10)
     more.press("Enter")
@@ -1063,6 +1140,62 @@ def test_search_loads_results_in_batches_and_focuses_new_results(page, prefixed_
     expect(links).to_have_count(1)
     expect(links.first).to_have_accessible_name("Titleonly")
     expect(more).to_have_count(0)
+
+
+def test_search_loads_more_when_pointer_activation_would_blur_the_input(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    toggle = page.get_by_role("button", name="SEARCH", exact=True)
+    toggle.click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    query.fill("batchtoken")
+    more = results.get_by_role("button", name="Show more search results", exact=True)
+    expect(more).to_be_visible()
+    expect(query).to_be_focused()
+
+    # Safari can blur the query on mousedown without focusing the clicked button.
+    page.evaluate("""() => {
+        document.addEventListener("mousedown", (event) => {
+            if (!event.defaultPrevented && event.target.closest(".search-results__more")) {
+                document.activeElement.blur();
+            }
+        });
+    }""")
+    more.click()
+    expect(results.get_by_role("link")).to_have_count(20)
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    page.locator(".main h1").click(position={"x": 5, "y": 5})
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+
+
+@pytest.mark.parametrize(
+    ("term", "control_text"),
+    [("batchtoken", "Show more search results"), ("groupable", "Show 13 more results on this page")],
+)
+def test_search_keeps_the_panel_open_when_a_preview_result_receives_focus(
+    page, prefixed_search_site, term, control_text
+):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    toggle = page.get_by_role("button", name="SEARCH", exact=True)
+    toggle.click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    control = results.get_by_text(control_text, exact=True)
+    outside = page.locator(".main h1")
+    query.fill(term)
+    expect(control).to_be_visible()
+    query.press("Escape")
+    outside.hover(position={"x": 5, "y": 5})
+    expect(toggle).to_have_attribute("aria-expanded", "false")
+
+    toggle.hover()
+    expect(control).to_be_visible()
+    expect(toggle).to_be_focused()
+    control.click()
+    expect(results.locator(":focus")).to_be_visible()
+    outside.hover(position={"x": 5, "y": 5})
+    expect(toggle).to_have_attribute("aria-expanded", "true")
+    expect(results.locator(":focus")).to_be_visible()
 
 
 def test_search_displays_page_titles_and_expands_extra_sections(page, prefixed_search_site):
@@ -1083,13 +1216,15 @@ def test_search_displays_page_titles_and_expands_extra_sections(page, prefixed_s
     media = pages.filter(has=page.get_by_role("heading", name="Media Guide", level=3))
     media_sections = media.locator(".search-page__sections").get_by_role("link")
     expect(media_sections).to_have_count(1)
-    media.get_by_text("Show 1 more section", exact=True).press("Enter")
+    media.get_by_text("Show 1 more result on this page", exact=True).press("Enter")
     expect(media_sections).to_have_count(2)
 
-    summary = nested.get_by_text("Show 13 more sections", exact=True)
+    summary = nested.get_by_text("Show 13 more results on this page", exact=True)
+    expect(summary).to_have_accessible_name("Show 13 more results on this page (Nested Guide)")
     summary.press("Enter")
     expect(links).to_have_count(11)
-    more = nested.get_by_role("button", name="Show more results")
+    more = nested.get_by_role("button", name="Show more results on this page (Nested Guide)", exact=True)
+    expect(more).to_have_text("Show more results on this page")
     assert results.evaluate("""(list) => {
         const left = list.getBoundingClientRect().left + list.clientLeft;
         const right = left + list.clientWidth;
@@ -1111,18 +1246,162 @@ def test_search_uses_page_heading_for_a_matching_section_with_the_same_title(pag
     query = page.locator("#mkdocs-search-query")
     results = page.locator("#mkdocs-search-results")
     parent = results.get_by_role("link", name="Repeated title", exact=True)
+    section = results.locator('a[href$="#repeated-title"]')
     query.fill("duplicateprobe")
     expect(parent.locator("h3")).to_have_text("Repeated title")
-    expect(parent.locator("p mark")).to_have_text("duplicateprobe")
+    expect(section.locator("p mark")).to_have_text("duplicateprobe")
     assert parent.evaluate("(link) => link.href").endswith("/handbook/guide/repeated/")
+    assert section.evaluate("(link) => link.hash") == "#repeated-title"
     expect(results.locator("h4, summary")).to_have_count(0)
 
     query.fill("mixedprobe")
-    expect(parent.locator("p")).to_have_text("duplicateprobe mixedprobe")
-    expect(parent.locator("p mark")).to_have_text("mixedprobe")
+    expect(section.locator("p")).to_have_text("duplicateprobe mixedprobe")
+    expect(section.locator("p mark")).to_have_text("mixedprobe")
     expect(results.locator("h4")).to_have_count(0)
-    results.get_by_text("Show 2 more sections", exact=True).press("Enter")
+    results.get_by_text("Show 2 more results on this page", exact=True).press("Enter")
     expect(results.locator("h4")).to_have_text(["First detail", "Second detail"])
+
+    query.fill("repeated mixedprobe")
+    expect(parent.locator("h3 mark")).to_have_text("Repeated")
+
+
+def test_search_keeps_a_lower_ranked_section_with_the_page_title(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("timeoutprobe")
+    result = page.locator(".search-page").filter(has=page.get_by_role("heading", name="Troubleshooting", level=3))
+    expect(result.get_by_role("heading", name="Timeout", level=4)).to_be_visible()
+    result.get_by_text("Show 1 more result on this page", exact=True).press("Enter")
+    section = result.locator(".search-page__sections").get_by_role("link", name="Troubleshooting", exact=True)
+    expect(section).to_be_visible()
+    assert section.evaluate("(link) => link.hash") == "#troubleshooting"
+
+
+def test_search_preserves_stemmed_page_title_highlights_with_a_section_excerpt(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("runs")
+    results = page.locator("#mkdocs-search-results")
+    result = results.get_by_role("link", name="Running", exact=True)
+    section = results.locator('a[href$="/running/#running"]')
+    expect(section.locator("p")).to_have_text("The exercise starts here.")
+    expect(result.locator("h3 mark")).to_have_text("Running")
+
+
+def test_search_keeps_the_page_excerpt_when_only_the_page_body_matches(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("reference needle")
+    result = page.locator("#mkdocs-search-results").get_by_role("link", name="Reference", exact=True)
+    expect(result.locator("p mark")).to_have_text("needle")
+    expect(result.locator("p")).to_contain_text("needle is under an unindexed subsection")
+    jump = page.get_by_role("link", name="Jump to Reference section", exact=True)
+    assert jump.evaluate("(link) => link.hash") == "#reference"
+
+
+def test_search_keeps_a_page_body_match_alongside_a_section_match(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("provisioning options")
+    card = page.locator(".search-page").filter(has=page.get_by_role("heading", name="Setup guide", level=3))
+    page_result = card.get_by_role("link", name="Setup guide", exact=True)
+    expect(page_result.locator("p")).to_contain_text("Read the provisioning instructions")
+    expect(page_result.locator("mark").get_by_text("provisioning", exact=True)).to_be_visible()
+    section = card.get_by_role("link", name="Options", exact=True)
+    expect(section.locator("p")).to_contain_text("Choose options for the server.")
+    assert section.evaluate("(link) => link.hash") == "#options"
+
+
+def test_search_preserves_the_fragment_for_a_leading_same_title_section(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    query.fill("capacityprobe")
+    card = page.locator(".search-page").filter(has=page.get_by_role("heading", name="Requirements", level=3))
+    page_result = card.get_by_role("link", name="Requirements", exact=True)
+    assert page_result.evaluate("(link) => link.hash") == ""
+    section = card.locator('a[href$="#requirements"]')
+    expect(section.locator("mark")).to_have_text("capacityprobe")
+    expect(section).to_have_accessible_name(
+        "The capacityprobe is listed here. The service accepts online requests. (Jump to Requirements section)"
+    )
+    expect(page_result.locator("p")).to_have_count(0)
+    assert section.evaluate("(link) => link.hash") == "#requirements"
+    expect(card.locator("h4")).to_have_count(0)
+    expect(query).to_be_focused()
+    page.evaluate("""() => {
+        document.addEventListener("mousedown", (event) => {
+            if (!event.defaultPrevented && event.target.closest('a[href$="#requirements"]')) {
+                document.activeElement.blur();
+            }
+        });
+    }""")
+    section.click()
+    expect(page).to_have_url(f"{prefixed_search_site}/handbook/guide/requirements/#requirements")
+
+
+def test_search_keeps_distinct_matches_from_a_page_and_its_same_title_section(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("permit service")
+    card = page.locator(".search-page").filter(has=page.get_by_role("heading", name="Requirements", level=3))
+    page_result = card.get_by_role("link", name="Requirements", exact=True)
+    expect(page_result.locator("p mark")).to_have_text(["permit", "service"])
+    section = card.locator('a[href$="#requirements"]')
+    expect(section.locator("p mark")).to_have_text("service")
+
+
+@pytest.mark.parametrize(("title", "fragment"), [("Permit guide", "permit-guide"), ("Permit options", "overview")])
+def test_search_shows_a_match_once_when_page_and_section_excerpts_overlap(page, prefixed_search_site, title, fragment):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("overlappermit")
+    card = page.locator(".search-page").filter(has=page.get_by_role("heading", name=title, level=3))
+    expect(card.get_by_role("link", name=title, exact=True)).to_be_visible()
+    section = card.locator(f'a[href$="#{fragment}"]')
+    expect(section.locator("p mark")).to_have_text("overlappermit")
+    expect(card.locator("p mark")).to_have_count(1)
+
+
+def test_search_keeps_separate_occurrences_of_the_same_phrase(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill("compatibility matrix")
+    card = page.locator(".search-page").filter(has=page.get_by_role("heading", name="Driver guide", level=3))
+    section = card.locator('a[href$="#driver-guide"]')
+    expect(section.locator("p")).to_have_text("Check the compatibility matrix.")
+    page_result = card.get_by_role("link", name="Driver guide", exact=True)
+    expect(page_result.locator("p")).to_contain_text("Update the display drivers.")
+    expect(page_result.locator("p mark")).to_have_text(["compatibility", "matrix"])
+
+
+@pytest.mark.parametrize(
+    ("query", "location", "highlighted"),
+    [
+        ("runs -draft", "guide/running/", ["Running"]),
+        ("runs guides -draft", "guide/running-guide/", ["Running", "Guide"]),
+    ],
+)
+def test_search_preserves_stemmed_highlights_when_only_an_equivalent_section_matches(
+    page, prefixed_search_site, query, location, highlighted
+):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    page.locator("#mkdocs-search-query").fill(query)
+    result = page.locator(f'#mkdocs-search-results article > a[href$="{location}"]')
+    expect(result.locator("h3 mark")).to_have_text(highlighted)
+
+
+def test_search_recovers_from_an_incomplete_query(page, prefixed_search_site):
+    page.goto(f"{prefixed_search_site}/handbook/")
+    page.get_by_role("button", name="SEARCH", exact=True).click()
+    query = page.locator("#mkdocs-search-query")
+    results = page.locator("#mkdocs-search-results")
+    query.fill("title:")
+    expect(results).to_have_text("No matching pages.")
+
+    query.fill("title:Titleonly")
+    expect(results.get_by_role("link", name="Titleonly", exact=True)).to_be_visible()
 
 
 def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_search_site):

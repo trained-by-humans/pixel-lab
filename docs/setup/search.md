@@ -29,11 +29,13 @@ closing, then click or focus the input to start searching. Leaving an inactive
 preview closes it. Escape dismisses active search and returns focus to the
 button.
 
-Each result starts with a link to the page. A matching section's heading and
-excerpt link directly to that section. If the top matching section repeats the
-page title, its excerpt appears under the page link. Select **Show more sections**
-for additional section matches, or **Show more results** to load the next ten
-pages. Use Tab and Enter to follow links and expand results.
+Each result starts with a link to the page and can show a matching passage from
+that page. Section matches link directly to their headings. When the top matching
+section repeats the page title, its excerpt or jump link takes you to that section.
+A label such as **Show 3 more results on this page** expands a page's section
+matches. **Show more results on this page** loads another batch of sections, and
+**Show more search results** loads the next ten pages. Use Tab and Enter to follow
+links and expand results.
 
 Matching terms are highlighted in titles and excerpts, including word forms that
 MkDocs matches through stemming. Excerpts show the first match in context. They

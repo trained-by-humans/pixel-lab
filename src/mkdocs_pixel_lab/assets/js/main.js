@@ -1,4 +1,243 @@
 document.addEventListener("DOMContentLoaded", () => {
+  const searchInput = document.querySelector("#mkdocs-search-query");
+  const searchResults = document.querySelector("#mkdocs-search-results");
+  const { doSearch, initSearch, displayResults } = window;
+  if (!searchInput || !searchResults || typeof doSearch !== "function" || typeof initSearch !== "function"
+      || typeof displayResults !== "function") return;
+
+  const searchExcerpts = window.pixelLabSearchExcerpts;
+  // MkDocs 1.6 binds keyup when the index is ready, which can happen before or after this runs.
+  let searchReady = typeof window.min_search_length === "number";
+  let searchEdited = false;
+  let warnedAboutWorkerFormat = false;
+  let searchTimer;
+  const scheduleSearch = () => {
+    window.clearTimeout(searchTimer);
+    if (searchReady && searchInput.value.trim()) {
+      searchTimer = window.setTimeout(doSearch, 120);
+    }
+  };
+  searchInput.removeEventListener("keyup", doSearch);
+  searchInput.addEventListener("input", () => {
+    searchEdited = true;
+    searchResults.replaceChildren();
+    scheduleSearch();
+  });
+  searchResults.addEventListener("mousedown", (event) => {
+    const control = event.target.closest?.("a[href], .search-results__more, .search-page__more > summary");
+    if (event.button === 0 && control) {
+      // Safari can blur the query without focusing the clicked result or control.
+      event.preventDefault();
+      control.focus({ preventScroll: true });
+    }
+  });
+  window.initSearch = () => {
+    searchReady = true;
+    if (searchEdited) {
+      scheduleSearch();
+    } else {
+      initSearch(); // Preserve the built-in ?q= behavior.
+      searchInput.removeEventListener("keyup", doSearch);
+    }
+  };
+  const appendMatches = (element, text, ranges) => {
+    let offset = 0;
+    for (const [from, to] of ranges) {
+      const mark = document.createElement("mark");
+      mark.textContent = text.slice(from, to);
+      element.append(text.slice(offset, from), mark);
+      offset = to;
+    }
+    element.append(text.slice(offset));
+  };
+  const literalResult = (result, pattern) => {
+    const text = [result.text, result.summary].find((value) => typeof value === "string" && value) || "";
+    const { excerpt, literalRanges } = searchExcerpts;
+    const preview = excerpt(text, text.search(pattern));
+    return {
+      summary: preview.prefix + preview.text + preview.suffix,
+      highlights: {
+        title: literalRanges(result.title ?? "", pattern),
+        summary: literalRanges(preview.text, pattern, preview.prefix.length),
+      },
+    };
+  };
+  const groupResults = (results) => {
+    const pages = new Map();
+    for (const result of results) {
+      const href = window.joinUrl(window.base_url, result.location);
+      const [pageHref] = href.split("#", 1);
+      if (!pages.has(pageHref)) pages.set(pageHref, { href: pageHref, sections: [] });
+      const page = pages.get(pageHref);
+      const entry = { result, href };
+      if (href === pageHref) {
+        page.match = page.match ?? entry;
+      } else {
+        page.title = page.title ?? result.pageTitle;
+        page.sections.push(entry);
+      }
+    }
+    return [...pages.values()];
+  };
+  const renderBatches = (container, items, renderItem, pageTitle) => {
+    const batchSize = 10;
+    let index = 0;
+    const nextBatch = () => {
+      const fragment = document.createDocumentFragment();
+      const end = Math.min(index + batchSize, items.length);
+      for (; index < end; index++) fragment.append(renderItem(items[index]));
+      return fragment;
+    };
+    container.append(nextBatch());
+    if (index === items.length) return;
+
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "search-results__more";
+    more.textContent = pageTitle ? "Show more results on this page" : "Show more search results";
+    if (pageTitle) more.setAttribute("aria-label", `${more.textContent} (${pageTitle})`);
+    more.addEventListener("click", () => {
+      const fragment = nextBatch();
+      const firstLink = fragment.querySelector("a");
+      more.before(fragment);
+      firstLink?.focus();
+      if (index === items.length) more.remove();
+    });
+    container.append(more);
+  };
+  const renderLink = (href, label, heading, ranges = [], excerpt = "", excerptRanges = []) => {
+    const link = document.createElement("a");
+    link.href = href;
+    if (heading) {
+      link.setAttribute("aria-label", label);
+      const title = document.createElement(heading);
+      appendMatches(title, label, ranges);
+      link.append(title);
+    }
+    if (excerpt) {
+      if (!heading) link.setAttribute("aria-label", `${excerpt} (${label})`);
+      const description = document.createElement("p");
+      appendMatches(description, excerpt, excerptRanges);
+      link.append(description);
+    } else if (!heading) {
+      link.textContent = label;
+      link.className = "search-page__jump";
+    }
+    return link;
+  };
+  const renderMoreSections = (sections, renderSection, pageTitle) => {
+    const details = document.createElement("details");
+    details.className = "search-page__more";
+    const summary = document.createElement("summary");
+    const resultLabel = sections.length === 1 ? "result" : "results";
+    summary.textContent = `Show ${sections.length} more ${resultLabel} on this page`;
+    summary.setAttribute("aria-label", `${summary.textContent} (${pageTitle})`);
+    details.append(summary);
+    details.addEventListener("toggle", function expandSections() {
+      if (!details.open) return;
+      details.removeEventListener("toggle", expandSections);
+      const remaining = document.createElement("div");
+      details.append(remaining);
+      renderBatches(remaining, sections, renderSection, pageTitle);
+    });
+    return details;
+  };
+  const normalizeTitle = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
+  let navigationTitles;
+  const fallbackPageTitle = (href) => {
+    if (!navigationTitles) {
+      navigationTitles = new Map([...document.querySelectorAll(".mobile-nav__content a")]
+        .map((link) => [link.href, link.textContent.trim()]));
+    }
+    const url = new URL(href, document.baseURI);
+    return navigationTitles.get(url.href) || url.pathname;
+  };
+  window.displayResults = (results) => {
+    // A worker response can arrive after the query has been cleared.
+    const query = searchInput.value.trim();
+    if (!query) return;
+    if (!results.length) {
+      displayResults(results); // MkDocs supplies the configured empty message.
+      return;
+    }
+
+    let pattern;
+    const getLiteralPattern = () => {
+      if (!pattern) pattern = searchExcerpts.literalPattern(query);
+      return pattern;
+    };
+    const resultPreview = (result) => {
+      if (!result) return {};
+      let { summary, highlights } = result;
+      if (typeof result.query !== "string" || typeof summary !== "string"
+          || !Array.isArray(highlights?.title) || !Array.isArray(highlights?.summary)) {
+        if (!warnedAboutWorkerFormat) {
+          const fallback = searchExcerpts ? "Using literal query matching." : "Showing the supplied excerpts.";
+          console.warn("Pixel Lab search worker returned results without highlight data. " + fallback);
+          warnedAboutWorkerFormat = true;
+        }
+        if (searchExcerpts) {
+          ({ summary, highlights } = literalResult(result, getLiteralPattern()));
+        } else {
+          summary = typeof summary === "string" ? summary : "";
+          highlights = undefined;
+        }
+      } else if (result.query !== query) {
+        highlights = undefined;
+      }
+      return { summary, highlights };
+    };
+    const renderSection = ({ result, href }, { summary, highlights } = resultPreview(result)) => {
+      return renderLink(href, result.title, "h4", highlights?.title, summary, highlights?.summary);
+    };
+    const renderPage = (page) => {
+      const article = document.createElement("article");
+      article.className = "search-page";
+      const pageTitle = page.match?.result.title || page.title || fallbackPageTitle(page.href);
+      const firstSection = page.sections[0];
+      const sameTitleSection = firstSection && normalizeTitle(firstSection.result.title) === normalizeTitle(pageTitle)
+        ? firstSection
+        : undefined;
+      const matches = sameTitleSection ? page.sections.slice(1) : page.sections;
+      const titleMatch = page.match?.result ?? sameTitleSection?.result;
+      const titlePreview = resultPreview(titleMatch);
+      const sectionPreview = firstSection?.result === titleMatch ? titlePreview : resultPreview(firstSection?.result);
+      const pageHasBodyMatch = page.match && titlePreview.highlights?.summary.length;
+      const sectionHasBodyMatch = sectionPreview.highlights?.summary.length;
+      const showSectionExcerpt = sameTitleSection && sectionPreview.summary && (!pageHasBodyMatch || sectionHasBodyMatch);
+      const showPageExcerpt = pageHasBodyMatch
+        ? !sectionHasBodyMatch || firstSection.result.repeatsPageExcerpt !== true
+        : !showSectionExcerpt && !matches.length;
+      let titleRanges = titlePreview.highlights?.title;
+      if (titleRanges?.length && pageTitle !== titleMatch.title) {
+        titleRanges = searchExcerpts?.remapTitleRanges(titleMatch.title, pageTitle, titleRanges);
+      }
+      article.append(renderLink(page.href, pageTitle, "h3", titleRanges,
+        showPageExcerpt ? titlePreview.summary : "", titlePreview.highlights?.summary));
+
+      if (sameTitleSection || matches.length) {
+        const sections = document.createElement("div");
+        sections.className = "search-page__sections";
+        if (sameTitleSection) {
+          // The shared heading links to the page, and the excerpt or jump link keeps the fragment reachable.
+          sections.append(renderLink(sameTitleSection.href, `Jump to ${pageTitle} section`, null, undefined,
+            showSectionExcerpt ? sectionPreview.summary : "", sectionPreview.highlights?.summary));
+        } else {
+          sections.append(renderSection(firstSection, sectionPreview));
+        }
+        const more = sameTitleSection ? matches : matches.slice(1);
+        if (more.length) sections.append(renderMoreSections(more, renderSection, pageTitle));
+        article.append(sections);
+      }
+      return article;
+    };
+    searchResults.replaceChildren();
+    renderBatches(searchResults, groupResults(results), renderPage);
+  };
+  if (searchReady && searchInput.value) scheduleSearch();
+});
+
+document.addEventListener("DOMContentLoaded", () => {
   const pageActions = document.querySelectorAll(".main > .page-source, .main > .page-edit");
   const pageTitle = document.querySelector(".main h1");
   if (pageTitle) {
@@ -77,208 +316,6 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   if (searchShell && searchToggle && searchInput) {
-    const searchResults = document.querySelector("#mkdocs-search-results");
-    const { doSearch, initSearch, displayResults } = window;
-    if (searchResults && typeof doSearch === "function" && typeof initSearch === "function"
-        && typeof displayResults === "function") {
-      // MkDocs 1.6 binds keyup when the index is ready, which can happen before or after this runs.
-      let searchReady = typeof window.min_search_length === "number";
-      let searchEdited = false;
-      let warnedAboutWorkerFormat = false;
-      let searchTimer;
-      const scheduleSearch = () => {
-        window.clearTimeout(searchTimer);
-        if (!searchInput.value) {
-          searchResults.replaceChildren();
-        } else if (searchReady) {
-          searchTimer = window.setTimeout(doSearch, 120);
-        }
-      };
-      searchInput.removeEventListener("keyup", doSearch);
-      searchInput.addEventListener("input", () => {
-        searchEdited = true;
-        searchResults.replaceChildren();
-        scheduleSearch();
-      });
-      window.initSearch = () => {
-        searchReady = true;
-        if (searchEdited) {
-          scheduleSearch();
-        } else {
-          initSearch(); // Preserve the built-in ?q= behavior.
-          searchInput.removeEventListener("keyup", doSearch);
-        }
-      };
-      const appendMatches = (element, text, ranges) => {
-        let offset = 0;
-        for (const [from, to] of ranges) {
-          const mark = document.createElement("mark");
-          mark.textContent = text.slice(from, to);
-          element.append(text.slice(offset, from), mark);
-          offset = to;
-        }
-        element.append(text.slice(offset));
-      };
-      const literalResult = (result, pattern) => {
-        const text = result.text || result.summary || "";
-        const { excerpt, literalRanges } = window.pixelLabSearchExcerpts;
-        const preview = excerpt(text, text.search(pattern));
-        return {
-          summary: preview.prefix + preview.text + preview.suffix,
-          highlights: {
-            title: literalRanges(result.title, pattern),
-            summary: literalRanges(preview.text, pattern, preview.prefix.length),
-          },
-        };
-      };
-      const groupResults = (results) => {
-        const pages = new Map();
-        for (const result of results) {
-          const href = window.joinUrl(window.base_url, result.location);
-          const [pageHref] = href.split("#", 1);
-          if (!pages.has(pageHref)) pages.set(pageHref, { href: pageHref, sections: [] });
-          const page = pages.get(pageHref);
-          const entry = { result, href };
-          if (href === pageHref) {
-            page.match ??= entry;
-          } else {
-            page.title ??= result.pageTitle;
-            page.sections.push(entry);
-          }
-        }
-        return [...pages.values()];
-      };
-      const renderBatches = (container, items, renderItem) => {
-        const more = document.createElement("button");
-        more.type = "button";
-        more.className = "search-results__more";
-        more.textContent = "Show more results";
-        let index = 0;
-        const appendBatch = () => {
-          const fragment = document.createDocumentFragment();
-          const end = Math.min(index + 10, items.length);
-          for (; index < end; index++) fragment.append(renderItem(items[index]));
-          if (more.parentNode) {
-            const firstLink = fragment.querySelector("a");
-            more.before(fragment);
-            firstLink?.focus();
-          } else {
-            container.append(fragment);
-            if (index < items.length) container.append(more);
-          }
-          if (index === items.length) more.remove();
-        };
-        more.addEventListener("click", appendBatch);
-        appendBatch();
-      };
-      const renderLink = (href, label, heading, ranges = [], excerpt = "", excerptRanges = []) => {
-        const link = document.createElement("a");
-        link.href = href;
-        link.setAttribute("aria-label", label);
-        const title = document.createElement(heading);
-        appendMatches(title, label, ranges);
-        link.append(title);
-        if (excerpt) {
-          const description = document.createElement("p");
-          appendMatches(description, excerpt, excerptRanges);
-          link.append(description);
-        }
-        return link;
-      };
-      const renderMoreSections = (sections, renderSection) => {
-        const details = document.createElement("details");
-        details.className = "search-page__more";
-        const summary = document.createElement("summary");
-        summary.textContent = `Show ${sections.length} more ${sections.length === 1 ? "section" : "sections"}`;
-        details.append(summary);
-        details.addEventListener("toggle", function expandSections() {
-          if (!details.open) return;
-          details.removeEventListener("toggle", expandSections);
-          const remaining = document.createElement("div");
-          details.append(remaining);
-          renderBatches(remaining, sections, renderSection);
-        });
-        return details;
-      };
-      const normalizeTitle = (title) => title.trim().replace(/\s+/g, " ").toLowerCase();
-      window.displayResults = (results) => {
-        // A worker response can arrive after the query has been cleared.
-        const query = searchInput.value.trim();
-        if (!query) return;
-        if (!results.length) {
-          displayResults(results); // MkDocs supplies the configured empty message.
-          return;
-        }
-
-        let pattern;
-        const renderResult = ({ result, href }, heading, { includeExcerpt = true, label = result.title } = {}) => {
-          let { summary, highlights } = result;
-          if (typeof result.query !== "string" || typeof summary !== "string"
-              || !Array.isArray(highlights?.title) || !Array.isArray(highlights?.summary)) {
-            if (!warnedAboutWorkerFormat) {
-              console.warn("Pixel Lab search worker returned results without highlight data. Using literal query matching.");
-              warnedAboutWorkerFormat = true;
-            }
-            pattern ??= window.pixelLabSearchExcerpts.literalPattern(query);
-            ({ summary, highlights } = literalResult(result, pattern));
-          } else if (result.query !== query) {
-            highlights = undefined;
-          }
-          const titleRanges = label === result.title ? highlights?.title : undefined;
-          return renderLink(href, label, heading, titleRanges,
-            includeExcerpt ? summary : "", highlights?.summary);
-        };
-        let navigationTitles;
-        const fallbackPageTitle = (href) => {
-          navigationTitles ??= new Map([...document.querySelectorAll(".mobile-nav__content a")]
-            .map((link) => [link.href, link.textContent.trim()]));
-          const url = new URL(href, document.baseURI);
-          return navigationTitles.get(url.href) || url.pathname;
-        };
-        const renderSection = (entry) => renderResult(entry, "h4");
-        const renderPage = (page) => {
-          const article = document.createElement("article");
-          article.className = "search-page";
-          const pageTitle = page.match?.result.title || page.title || fallbackPageTitle(page.href);
-          const normalizedTitle = normalizeTitle(pageTitle);
-          const matches = [];
-          let pageMatch = page.match;
-          let leadingPageSection;
-          for (const entry of page.sections) {
-            if (normalizeTitle(entry.result.title) === normalizedTitle) {
-              pageMatch ??= entry;
-              if (entry === page.sections[0] && (entry.result.text || entry.result.summary)) {
-                leadingPageSection = entry;
-              }
-            } else {
-              matches.push(entry);
-            }
-          }
-          const pageTeaser = leadingPageSection ?? pageMatch;
-          if (pageTeaser) {
-            article.append(renderResult({ result: pageTeaser.result, href: page.href }, "h3", {
-              includeExcerpt: Boolean(leadingPageSection) || !matches.length,
-              label: pageTitle,
-            }));
-          } else {
-            article.append(renderLink(page.href, pageTitle, "h3"));
-          }
-          if (matches.length) {
-            const sections = document.createElement("div");
-            sections.className = "search-page__sections";
-            if (!leadingPageSection) sections.append(renderSection(matches[0]));
-            const more = leadingPageSection ? matches : matches.slice(1);
-            if (more.length) sections.append(renderMoreSections(more, renderSection));
-            article.append(sections);
-          }
-          return article;
-        };
-        searchResults.replaceChildren();
-        renderBatches(searchResults, groupResults(results), renderPage);
-      };
-      if (searchReady && searchInput.value) scheduleSearch();
-    }
-
     let searchHovered = false;
     searchToggle.addEventListener("click", (event) => {
       const open = !searchShell.classList.contains("is-open");
@@ -311,7 +348,9 @@ document.addEventListener("DOMContentLoaded", () => {
       searchHovered = false;
       setSearchPreview(false);
     });
-    searchInput.addEventListener("focus", () => setSearchOpen(true));
+    searchShell.addEventListener("focusin", (event) => {
+      if (event.target !== searchToggle && !searchShell.classList.contains("is-open")) setSearchOpen(true);
+    });
     searchShell.addEventListener("focusout", (event) => {
       if (!searchShell.contains(event.relatedTarget)) setSearchOpen(false);
     });

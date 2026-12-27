@@ -209,6 +209,7 @@ span.header-btn__icon--search {
 .search-results mark { background: var(--highlight); color: var(--strong-text); }
 .search-page h3 { color: var(--strong-text); font: 700 15px "IBM Plex Mono", monospace; margin: 0; }
 .search-page h4 { color: var(--accent-dark); font: 700 12px "IBM Plex Mono", monospace; margin: 0; text-transform: uppercase; }
+.search-page__jump { font: 700 11px "IBM Plex Mono", monospace; }
 .search-page :is(h3, h4) + p { margin-top: var(--search-text-gap); }
 .search-results p { color: var(--muted); font-size: 12px; margin: 0; max-width: none; }
 .search-results > p { padding: 8px var(--search-inset); }
