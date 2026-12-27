@@ -17,7 +17,6 @@ No hosted search service or API key is required.
 | Parameter | Default | Effect |
 | --- | --- | --- |
 | `plugins` → `search` | Enabled by MkDocs unless you replace the plugin list | Builds the index used by the search panel |
-| `search_highlight` | `true` | Highlight query terms in result titles and excerpts. Set to `false` to keep the text unmarked. |
 
 See [MkDocs search configuration](https://www.mkdocs.org/user-guide/configuration/#search)
 for index options. Search needs JavaScript to load and query the index.
@@ -36,11 +35,11 @@ page title, its excerpt appears under the page link. Select **Show more sections
 for additional section matches, or **Show more results** to load the next ten
 pages. Use Tab and Enter to follow links and expand results.
 
-The excerpt shows the first matching term in context, including word forms that
-MkDocs matches through stemming. Excerpts are up to 200 characters and end at a
-nearby word boundary when possible. Prebuilt indexes without match positions use
-literal query terms. When only the title matches, the excerpt shows the beginning
-of the section.
+Matching terms are highlighted in titles and excerpts, including word forms that
+MkDocs matches through stemming. Excerpts show the first match in context. They
+are up to 200 characters and end at a nearby word boundary when possible. Prebuilt
+indexes without match positions use literal query terms. When only the title
+matches, the excerpt shows the beginning of the section.
 
 Try the Search button on this website: search for `tabs`, `palette`, or
 `repository`.

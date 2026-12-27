@@ -958,11 +958,6 @@ def test_search_highlights_stemmed_words_in_context(page, prefixed_search_site):
     expect(excerpt).to_contain_text("İzmir and İstanbul: the pipeline runs fast.")
     expect(excerpt.locator("mark")).to_have_text("runs")
 
-    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
-    query.fill("running ")
-    expect(excerpt).to_contain_text("İzmir and İstanbul: the pipeline runs fast.")
-    expect(link.locator("mark")).to_have_count(0)
-
 
 def test_search_highlights_without_array_at(page, prefixed_search_site):
     def remove_array_at_from_worker(route):
@@ -999,10 +994,9 @@ def test_stock_search_worker_keeps_literal_highlights_and_warns_once(page, prefi
     expect(excerpt).to_contain_text("A late Needle and <em>ALPHA</em> match.")
     expect(excerpt.locator("mark")).to_have_text(["Needle", "ALPHA"])
 
-    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
     query.fill("needle")
     expect(excerpt).to_contain_text("A late Needle and <em>ALPHA</em> match.")
-    expect(result.locator("mark")).to_have_count(0)
+    expect(excerpt.locator("mark")).to_have_text("Needle")
     assert sum("Pixel Lab search worker returned results without highlight data" in warning for warning in warnings) == 1
 
 
@@ -1146,20 +1140,14 @@ def test_search_keeps_title_only_excerpts_and_clears_old_marks(page, prefixed_se
     expect(results).to_be_empty()
 
 
-def test_search_matches_punctuation_literally_and_can_disable_marks(page, prefixed_search_site):
+def test_search_highlights_punctuation_literally(page, prefixed_search_site):
     page.goto(f"{prefixed_search_site}/handbook/")
     page.get_by_role("button", name="SEARCH", exact=True).click()
-    query = page.locator("#mkdocs-search-query")
-    query.fill("widget C++ [a]")
+    page.locator("#mkdocs-search-query").fill("widget C++ [a]")
     results = page.locator("#mkdocs-search-results")
     expect(results.locator("mark")).to_have_text(["Widget", "C++", "[A]", "[a]", "C++"])
     expect(results.locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
     expect(results.locator("em")).to_have_count(0)
-
-    results.evaluate("(element) => element.dataset.highlightTerms = 'false'")
-    query.fill("widget C++ [a] ")
-    expect(results.get_by_role("link", name="Widget C++ [A]").locator("p")).to_have_text("Cxx, [a] and <em>C++</em>")
-    expect(results.locator("mark")).to_have_count(0)
 
 
 def test_search_updates_when_the_query_changes_without_keypresses(page, site_url: str) -> None:

@@ -210,7 +210,6 @@ document.addEventListener("DOMContentLoaded", () => {
           return;
         }
 
-        const highlight = searchResults.dataset.highlightTerms !== "false";
         let pattern;
         const renderResult = ({ result, href }, heading, { includeExcerpt = true, label = result.title } = {}) => {
           let { summary, highlights } = result;
@@ -225,7 +224,6 @@ document.addEventListener("DOMContentLoaded", () => {
           } else if (result.query !== query) {
             highlights = undefined;
           }
-          if (!highlight) highlights = undefined;
           const titleRanges = label === result.title ? highlights?.title : undefined;
           return renderLink(href, label, heading, titleRanges,
             includeExcerpt ? summary : "", highlights?.summary);
