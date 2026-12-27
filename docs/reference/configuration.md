@@ -49,7 +49,6 @@ theme:
   favicon: assets/favicon.png
   footer_text: ""
   show_page_navigation: false
-  search_highlight: true
   show_repo: true
   show_repo_name: true
   show_source: true

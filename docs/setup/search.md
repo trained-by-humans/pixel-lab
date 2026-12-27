@@ -1,44 +1,40 @@
 # Search
 
-Pixel Lab's toolbar search uses the standard MkDocs search index.
+Pixel Lab's toolbar search finds pages and sections using the MkDocs search
+index. Search runs in the browser and requires JavaScript.
 
 ## Enable search
 
-MkDocs includes its `search` plugin by default. If you specify a `plugins`
-list, include it explicitly to keep the search index:
+MkDocs includes its `search` plugin by default. Include it explicitly if your
+configuration defines a `plugins` list.
 
 ```yaml
 plugins:
   - search
 ```
 
-No hosted search service or API key is required.
-
 | Parameter | Default | Effect |
 | --- | --- | --- |
 | `plugins` → `search` | Enabled by MkDocs unless you replace the plugin list | Builds the index used by the search panel |
-| `search_highlight` | `true` | Highlight query terms in result titles and excerpts. Set to `false` to keep the text unmarked. |
 
 See [MkDocs search configuration](https://www.mkdocs.org/user-guide/configuration/#search)
-for index options. Search needs JavaScript to load and query the index.
+for index options.
 If it returns no results, see [Troubleshooting](../reference/troubleshooting.md#search-has-no-results).
 
 ## Use the search panel
 
-Hover over Search to preview the panel. Move into the input without the panel
-closing, then click or focus the input to start searching. Leaving an inactive
-preview closes it. Escape dismisses active search and returns focus to the
-button.
+Results are grouped by page and link directly to matching sections. Titles and
+excerpts highlight matching words, including word forms found through stemming.
 
-Each result is one link. Click its title or excerpt, or press Tab and Enter.
-The excerpt shows the first matching term in context. When only the title matches,
-it shows the beginning of the section instead. Highlights are limited to search
-results, not the destination page.
+## Prebuilt search indexes
 
-Try the Search button on this website: search for `tabs`, `palette`, or
-`repository`.
+With prebuilt indexes that omit match positions, Pixel Lab highlights only
+literal query terms in titles and excerpts. A search for `runs` can still
+return `Running` as an unhighlighted match.
 
-For compact toolbar behavior, see [Navigation](navigation.md#responsive-behavior).
+Excerpts start at the beginning of the text when the body has no literal match.
+If both the page and a section match, the section excerpt can take precedence
+when the page body matches only through stemming.
 
 ## Further customization
 
