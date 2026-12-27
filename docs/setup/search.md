@@ -1,52 +1,40 @@
 # Search
 
-Pixel Lab's toolbar search uses the standard MkDocs search index.
+Pixel Lab's toolbar search finds pages and sections using the MkDocs search
+index. Search runs in the browser and requires JavaScript.
 
 ## Enable search
 
-MkDocs includes its `search` plugin by default. If you specify a `plugins`
-list, include it explicitly to keep the search index:
+MkDocs includes its `search` plugin by default. Include it explicitly if your
+configuration defines a `plugins` list.
 
 ```yaml
 plugins:
   - search
 ```
 
-No hosted search service or API key is required.
-
 | Parameter | Default | Effect |
 | --- | --- | --- |
 | `plugins` → `search` | Enabled by MkDocs unless you replace the plugin list | Builds the index used by the search panel |
 
 See [MkDocs search configuration](https://www.mkdocs.org/user-guide/configuration/#search)
-for index options. Search needs JavaScript to load and query the index.
+for index options.
 If it returns no results, see [Troubleshooting](../reference/troubleshooting.md#search-has-no-results).
 
 ## Use the search panel
 
-Hover over Search to preview the panel. Move into the input without the panel
-closing, then click or focus the input to start searching. Leaving an inactive
-preview closes it. Escape dismisses active search and returns focus to the
-button.
+Results are grouped by page and link directly to matching sections. Titles and
+excerpts highlight matching words, including word forms found through stemming.
 
-Each result starts with a link to the page and can show a matching passage from
-that page. Section matches link directly to their headings. When the top matching
-section repeats the page title, its excerpt or jump link takes you to that section.
-A label such as **Show 3 more results on this page** expands a page's section
-matches. **Show more results on this page** loads another batch of sections, and
-**Show more search results** loads the next ten pages. Use Tab and Enter to follow
-links and expand results.
+## Prebuilt search indexes
 
-Matching terms are highlighted in titles and excerpts, including word forms that
-MkDocs matches through stemming. Excerpts show the first match in context. They
-are up to 200 characters and end at a nearby word boundary when possible. Prebuilt
-indexes without match positions use literal query terms. When only the title
-matches, the excerpt shows the beginning of the section.
+With prebuilt indexes that omit match positions, Pixel Lab highlights only
+literal query terms in titles and excerpts. A search for `runs` can still
+return `Running` as an unhighlighted match.
 
-Try the Search button on this website: search for `tabs`, `palette`, or
-`repository`.
-
-For compact toolbar behavior, see [Navigation](navigation.md#responsive-behavior).
+Excerpts start at the beginning of the text when the body has no literal match.
+If both the page and a section match, the section excerpt can take precedence
+when the page body matches only through stemming.
 
 ## Further customization
 

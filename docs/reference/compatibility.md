@@ -31,6 +31,8 @@ Current boundaries include:
 - One configured [palette](../setup/colors.md); no runtime light/dark switch.
 - No separate visible page-contents sidebar.
 - No built-in localization system or dedicated generated 404 template.
+- Search highlights use only literal query terms when [prebuilt indexes lack
+  match positions](../setup/search.md#prebuilt-search-indexes).
 - [View source](../setup/page-actions.md#page-source-and-editing) infers file-view URLs for standard `github.com` URLs only;
   edit actions use MkDocs' resolved URLs for other providers too.
 
